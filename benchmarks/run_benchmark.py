@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""FigClone-Bench-22 — Public, 100% offline, copyright-free 22-case image & spectra forensics benchmark.
+
+Inspired by `phillipecardenuto/rsiil` synthetic compound-figure benchmarking:
+  - 7 Authentic Negative Controls (MUST return NORMAL -> 0.0% FPR):
+      F01: 4 independent microscopy panels with identical 100 um scale bars & a/b/c/d tags
+      F02: 3 independent multi-channel fluorescence panels
+      F03: Authentic noisy grayscale Western Blot (6 lanes, no splice, no flat patch)
+      F04: Authentic compound 4-panel PDF figure (split & verified clean)
+      F05: Authentic multi-curve XRD/FTIR vector PDF (4 distinct materials + axes/frame)
+      F06: 2 visually similar dense brightfield cell fields (tests MAGSAC++ geometric gate)
+      F19: 3 independent stacked narrow Western Blot strips (clean multi-target gel)
+  - 15 True-Positive Forgery Scenarios (MUST be caught):
+      F07: Exact duplicate reuse
+      F08: Arbitrary-angle (37°) rotated panel reuse
+      F09: Horizontal mirror flip (Mirror-H)
+      F10: Vertical mirror flip (Mirror-V)
+      F11: Local 65% crop + 1.3x rescale + shift reuse
+      F12: Fluorescence green -> red channel swap + brightness shift
+      F13: Intra-panel translated Copy-Move forgery
+      F14: Intra-panel rotated (28°) Copy-Move forgery
+      F15: Western Blot hard vertical lane splice seam + erased flat background patch
+      F16: PDF vector XRD spectrum vertical-shift clone (re-colored)
+      F17: PDF vector FTIR spectrum linear-rescale (1.3x) + shift clone
+      F18: End-to-End 2-page PDF manuscript (clean Fig 1 + tampered Fig 2 + shifted XRD vector)
+      F20: P0 narrow Western Blot strip horizontal-flip clone across compound panels
+      F21: P0 dark-background RT-PCR agarose gel 180° rotated clone
+      F22: P1 small (<220 px) dim-fluorescence panels separated by a 1px gutter
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import time
+from typing import Any
+
+import cv2
+import numpy as np
+import pymupdf
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from figcheck.extractor import ExtractedFigureDoc, ExtractedPanel, extract_figures_from_file
+from figcheck.pipeline import run_pipeline
+from tests.test_core import add_scale_bar_and_tag, make_bio_texture, make_western_blot
+
+
+def _rotate_crop_keep(img: np.ndarray, angle_deg: float) -> np.ndarray:
+    """Rotate image around center and crop interior square without black borders."""
+    h, w = img.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle_deg, 1.0)
+    rot = cv2.warpAffine(img, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+    margin = int(min(h, w) * 0.14)
+    return rot[margin : h - margin, margin : w - margin]
+
+
+def _make_xrd_curve(xs: np.ndarray, peaks: list[tuple[float, float, float]], noise_seed: int, base_y: float) -> np.ndarray:
+    rng = np.random.default_rng(noise_seed)
+    y = np.full_like(xs, base_y, dtype=np.float64)
+    for center, amp, width in peaks:
+        y -= amp * np.exp(-((xs - center) / width) ** 2)
+    y += rng.normal(0, 2.0, len(xs))
+    return y
+
+
+def _draw_curve(page: Any, xs: np.ndarray, ys: np.ndarray, color: tuple[float, float, float]) -> None:
+    sh = page.new_shape()
+    for k in range(len(xs) - 1):
+        sh.draw_line(pymupdf.Point(float(xs[k]), float(ys[k])), pymupdf.Point(float(xs[k + 1]), float(ys[k + 1])))
+    sh.finish(color=color, width=1.2)
+    sh.commit()
+
+
+def _make_narrow_wb(seed: int, dark_bg: bool = False) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    h, w = 36, 380
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    bg = (
+        np.full((h, w), 14.0, dtype=np.float32) + rng.normal(0, 3.0, (h, w)).astype(np.float32)
+        if dark_bg
+        else np.full((h, w), 218.0, dtype=np.float32) + rng.normal(0, 4.5, (h, w)).astype(np.float32)
+    )
+    for lane in range(6):
+        cx = 36 + lane * 60 + float(rng.uniform(-4, 4))
+        cy = 18 + float(rng.uniform(-2.5, 2.5))
+        amp = float(rng.uniform(85, 165))
+        sx, sy = float(rng.uniform(10, 16)), float(rng.uniform(4.0, 6.5))
+        blob = amp * np.exp(-(((xx - cx) ** 2) / (2 * sx * sx) + ((yy - cy) ** 2) / (2 * sy * sy)))
+        bg = (bg + blob) if dark_bg else (bg - blob)
+    return cv2.cvtColor(np.clip(bg, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+
+def _make_doc_from_panels(doc_id: str, imgs: list[tuple[str, np.ndarray, str]]) -> ExtractedFigureDoc:
+    panels = [
+        ExtractedPanel(pid, doc_id, "<synthetic>", 1, pid, idx, im.shape[1], im.shape[0], im, kind)
+        for idx, (pid, im, kind) in enumerate(imgs, 1)
+    ]
+    return ExtractedFigureDoc(doc_id=doc_id, source_path="<synthetic>", file_type="png", panels=panels, raw_image_count=len(panels))
+
+
+def _build_cases(tdir: Path) -> list[dict[str, Any]]:
+    cases: list[dict[str, Any]] = []
+
+    # --- 6 AUTHENTIC NEGATIVE CONTROLS ---
+    # F01: 4 independent microscopy panels with identical 100 um scale bars & a/b/c/d tags
+    cases.append({
+        "id": "F01_auth_microscopy_bars",
+        "category": "Authentic (Scale-Bar Mask Guard)",
+        "expected_anomaly": False,
+        "doc": _make_doc_from_panels("F01", [
+            (f"Fig1_{ch}", add_scale_bar_and_tag(make_bio_texture(100 + i, (340, 340)), ch), "microscopy_like")
+            for i, ch in enumerate(["a", "b", "c", "d"])
+        ]),
+    })
+
+    # F02: 3 independent fluorescence panels
+    cases.append({
+        "id": "F02_auth_fluorescence",
+        "category": "Authentic (Fluorescence Panels)",
+        "expected_anomaly": False,
+        "doc": _make_doc_from_panels("F02", [
+            ("Fluoro_A", make_bio_texture(110, (340, 340), fluorescence_channel=1), "microscopy_like"),
+            ("Fluoro_B", make_bio_texture(111, (340, 340), fluorescence_channel=2), "microscopy_like"),
+            ("Fluoro_C", make_bio_texture(112, (340, 340), fluorescence_channel=0), "microscopy_like"),
+        ]),
+    })
+
+    # F03: Authentic Western Blot
+    cases.append({
+        "id": "F03_auth_western_blot",
+        "category": "Authentic (Clean Western Blot)",
+        "expected_anomaly": False,
+        "doc": _make_doc_from_panels("F03", [
+            ("WB_Actin", make_western_blot(120, add_splice=False, add_flat_patch=False), "western_blot_like"),
+            ("WB_Target", make_western_blot(121, add_splice=False, add_flat_patch=False), "western_blot_like"),
+        ]),
+    })
+
+    # F04: Authentic compound 4-panel PDF figure
+    p4_pdf = tdir / "F04_compound.pdf"
+    canvas = np.full((520, 520, 3), 255, dtype=np.uint8)
+    coords = [(12, 12), (12, 268), (268, 12), (268, 268)]
+    for idx, (y0, x0) in enumerate(coords):
+        canvas[y0 : y0 + 240, x0 : x0 + 240] = make_bio_texture(130 + idx, (240, 240))
+    _, png_b = cv2.imencode(".png", canvas)
+    pd = pymupdf.open()
+    pg = pd.new_page()
+    pg.insert_image(pymupdf.Rect(50, 50, 530, 530), stream=png_b.tobytes())
+    pd.save(p4_pdf)
+    pd.close()
+    cases.append({
+        "id": "F04_auth_compound_pdf",
+        "category": "Authentic (Compound PDF Split)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p4_pdf),
+    })
+
+    # F05: Authentic multi-curve XRD vector PDF (4 distinct materials + axes box)
+    p5_pdf = tdir / "F05_auth_xrd.pdf"
+    pd = pymupdf.open()
+    pg = pd.new_page(width=595, height=842)
+    # Draw plot axes frame
+    pg.draw_rect(pymupdf.Rect(70, 120, 520, 620), color=(0, 0, 0), width=1.0)
+    xs = np.linspace(80.0, 510.0, 130)
+    peak_sets = [
+        [(160, 60, 12), (290, 45, 16), (410, 30, 10)],
+        [(195, 55, 18), (345, 70, 11), (460, 40, 14)],
+        [(130, 50, 15), (245, 65, 9), (380, 50, 20)],
+        [(220, 48, 10), (315, 38, 12), (440, 72, 13)],
+    ]
+    colors = [(0.1, 0.2, 0.5), (0.8, 0.1, 0.1), (0.05, 0.55, 0.35), (0.5, 0.2, 0.6)]
+    for k in range(4):
+        ys = _make_xrd_curve(xs, peak_sets[k], 140 + k, 580.0 - k * 110.0)
+        _draw_curve(pg, xs, ys, colors[k])
+    pd.save(p5_pdf)
+    pd.close()
+    cases.append({
+        "id": "F05_auth_xrd_spectra",
+        "category": "Authentic (4 Distinct XRD Curves)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p5_pdf),
+    })
+
+    # F06: Two independent dense cell clusters (tests MAGSAC++ geometric gate)
+    cases.append({
+        "id": "F06_auth_similar_texture",
+        "category": "Authentic (Similar Cell Texture)",
+        "expected_anomaly": False,
+        "doc": _make_doc_from_panels("F06", [
+            ("Cells_Ctrl", make_bio_texture(150, (380, 380)), "microscopy_like"),
+            ("Cells_Treat", make_bio_texture(151, (380, 380)), "microscopy_like"),
+        ]),
+    })
+
+    # --- 12 TRUE-POSITIVE FORGERY SCENARIOS ---
+    # F07: Exact duplicate reuse
+    im7 = make_bio_texture(201, (340, 340))
+    cases.append({
+        "id": "F07_exact_duplicate",
+        "category": "Forgery (Exact Reuse)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F07", [("Fig1A", im7, "microscopy_like"), ("Fig3B", im7.copy(), "microscopy_like")]),
+    })
+
+    # F08: Arbitrary-angle (37°) rotated reuse
+    im8 = make_bio_texture(202, (380, 380))
+    cases.append({
+        "id": "F08_rotated_37deg",
+        "category": "Forgery (Rotated 37° Reuse)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F08", [("Fig1A", im8, "microscopy_like"), ("Fig2C", _rotate_crop_keep(im8, 37.0), "microscopy_like")]),
+    })
+
+    # F09: Horizontal mirror flip
+    im9 = make_bio_texture(203, (350, 350))
+    cases.append({
+        "id": "F09_mirror_horizontal",
+        "category": "Forgery (Horizontal Flip)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F09", [("Ctrl", im9, "microscopy_like"), ("Treat", cv2.flip(im9, 1), "microscopy_like")]),
+    })
+
+    # F10: Vertical mirror flip
+    im10 = make_bio_texture(204, (350, 350))
+    cases.append({
+        "id": "F10_mirror_vertical",
+        "category": "Forgery (Vertical Flip)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F10", [("Day1", im10, "microscopy_like"), ("Day7", cv2.flip(im10, 0), "microscopy_like")]),
+    })
+
+    # F11: Local 65% crop + 1.3x rescale + shift
+    im11 = make_bio_texture(205, (400, 400))
+    crop11 = cv2.resize(im11[50:310, 70:330], (338, 338), interpolation=cv2.INTER_CUBIC)
+    cases.append({
+        "id": "F11_crop_rescale_shift",
+        "category": "Forgery (Crop + 1.3x Zoom)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F11", [("Overview", im11, "microscopy_like"), ("ZoomGroup", crop11, "microscopy_like")]),
+    })
+
+    # F12: Fluorescence green -> red channel swap + brightness boost
+    im12_g = make_bio_texture(206, (350, 350), fluorescence_channel=1)
+    im12_r = np.zeros_like(im12_g)
+    im12_r[:, :, 2] = np.clip(im12_g[:, :, 1].astype(np.float32) * 1.18 + 10, 0, 255).astype(np.uint8)
+    cases.append({
+        "id": "F12_fluoro_color_swap",
+        "category": "Forgery (Fluorescence Color Swap)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F12", [("GFP_Green", im12_g, "microscopy_like"), ("RFP_Red", im12_r, "microscopy_like")]),
+    })
+
+    # F13: Intra-panel translated Copy-Move
+    im13 = make_bio_texture(207, (440, 440))
+    im13_cm = im13.copy()
+    im13_cm[245:375, 250:380] = im13[45:175, 50:180]
+    cases.append({
+        "id": "F13_intra_copymove_shift",
+        "category": "Forgery (Intra Copy-Move Shift)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F13", [("Micro_Panel", im13_cm, "microscopy_like")]),
+    })
+
+    # F14: Intra-panel rotated (28°) Copy-Move
+    im14 = make_bio_texture(208, (460, 460))
+    im14_cm = im14.copy()
+    src_patch = im14[30:190, 30:190].copy()
+    rot_patch = _rotate_crop_keep(src_patch, 28.0)
+    rh, rw = rot_patch.shape[:2]
+    im14_cm[260 : 260 + rh, 270 : 270 + rw] = rot_patch
+    cases.append({
+        "id": "F14_intra_copymove_rot",
+        "category": "Forgery (Intra Copy-Move Rotated)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F14", [("Micro_RotCM", im14_cm, "microscopy_like")]),
+    })
+
+    # F15: Western Blot vertical splice seam + flat background patch
+    wb15 = make_western_blot(209, add_splice=True, add_flat_patch=True)
+    cases.append({
+        "id": "F15_wb_splice_retouch",
+        "category": "Forgery (WB Splice + Flat Patch)",
+        "expected_anomaly": True,
+        "doc": _make_doc_from_panels("F15", [("WB_Edited", wb15, "western_blot_like")]),
+    })
+
+    # F16: PDF vector XRD spectrum vertical-shift clone
+    p16_pdf = tdir / "F16_xrd_shift.pdf"
+    pd = pymupdf.open()
+    pg = pd.new_page(width=595, height=842)
+    y_a = _make_xrd_curve(xs, [(180, 65, 13), (310, 50, 15), (435, 38, 11)], 210, 560.0)
+    y_b = y_a - 110.0  # Exact vertical shift + new color
+    y_c = _make_xrd_curve(xs, [(145, 55, 14), (270, 62, 12), (390, 42, 16)], 211, 330.0)
+    _draw_curve(pg, xs, y_a, (0.06, 0.16, 0.26))
+    _draw_curve(pg, xs, y_b, (0.86, 0.15, 0.15))
+    _draw_curve(pg, xs, y_c, (0.05, 0.55, 0.35))
+    pd.save(p16_pdf)
+    pd.close()
+    cases.append({
+        "id": "F16_xrd_shifted_clone",
+        "category": "Forgery (XRD Shifted Vector Clone)",
+        "expected_anomaly": True,
+        "doc": extract_figures_from_file(p16_pdf),
+    })
+
+    # F17: PDF vector FTIR spectrum linear-rescale (1.3x) + shift clone
+    p17_pdf = tdir / "F17_ftir_scaled.pdf"
+    pd = pymupdf.open()
+    pg = pd.new_page(width=595, height=842)
+    y_base = _make_xrd_curve(xs, [(160, 45, 11), (265, 58, 16), (370, 35, 10), (455, 52, 12)], 212, 560.0)
+    y_scaled = 360.0 + (y_base - 560.0) * 1.32
+    _draw_curve(pg, xs, y_base, (0.1, 0.25, 0.6))
+    _draw_curve(pg, xs, y_scaled, (0.8, 0.3, 0.05))
+    pd.save(p17_pdf)
+    pd.close()
+    cases.append({
+        "id": "F17_ftir_scaled_clone",
+        "category": "Forgery (FTIR Scaled Vector Clone)",
+        "expected_anomaly": True,
+        "doc": extract_figures_from_file(p17_pdf),
+    })
+
+    # F18: End-to-End 2-page PDF manuscript (clean Fig 1 + tampered Fig 2 reusing rotated/flipped panel + shifted XRD)
+    p18_pdf = tdir / "F18_manuscript.pdf"
+    pd = pymupdf.open()
+    pg1 = pd.new_page(width=595, height=842)
+
+    m1 = make_bio_texture(220, (260, 260))
+    m2 = make_bio_texture(221, (260, 260))
+    m3 = make_bio_texture(222, (260, 260))
+    m4 = make_bio_texture(223, (260, 260))
+    fig1 = np.full((550, 550, 3), 255, dtype=np.uint8)
+    fig1[10:270, 10:270] = m1
+    fig1[10:270, 280:540] = m2
+    fig1[280:540, 10:270] = m3
+    fig1[280:540, 280:540] = m4
+    _, b1 = cv2.imencode(".png", fig1)
+    pg1.insert_image(pymupdf.Rect(50, 60, 540, 550), stream=b1.tobytes())
+
+    # Page 2: Figure 2 reuses horizontally flipped + rotated m2 alongside a fresh panel + shifted XRD pair
+    pg2 = pd.new_page(width=595, height=842)
+    m_fresh = make_bio_texture(224, (260, 260))
+    m2_forged = cv2.flip(cv2.rotate(m2, cv2.ROTATE_90_CLOCKWISE), 1)
+    fig2 = np.full((280, 550, 3), 255, dtype=np.uint8)
+    fig2[10:270, 10:270] = m_fresh
+    fig2[10:270, 280:540] = m2_forged
+    _, b2 = cv2.imencode(".png", fig2)
+    pg2.insert_image(pymupdf.Rect(50, 60, 540, 310), stream=b2.tobytes())
+
+    yx1 = _make_xrd_curve(xs, [(175, 58, 13), (320, 66, 15), (440, 40, 10)], 225, 680.0)
+    yx2 = yx1 - 100.0
+    _draw_curve(pg2, xs, yx1, (0.06, 0.16, 0.26))
+    _draw_curve(pg2, xs, yx2, (0.85, 0.12, 0.12))
+    pd.save(p18_pdf)
+    pd.close()
+
+    cases.append({
+        "id": "F18_e2e_2page_pdf",
+        "category": "End-to-End PDF (Cross-Page + XRD)",
+        "expected_anomaly": True,
+        "doc": extract_figures_from_file(p18_pdf),
+        "e2e_check": True,
+    })
+
+    # --- P0 + P1 BENCHMARK EXPANSION (F19–F22) ---
+    # F19: Authentic Negative Control — 3 independent honest narrow WB loading controls (380x36 px) -> MUST be NORMAL!
+    p19_png = tdir / "F19_auth_narrow_wb.png"
+    st19 = np.full((180, 440, 3), 255, dtype=np.uint8)
+    st19[14:50, 30:410] = _make_narrow_wb(240, dark_bg=False)
+    st19[68:104, 30:410] = _make_narrow_wb(241, dark_bg=False)
+    st19[122:158, 30:410] = _make_narrow_wb(242, dark_bg=False)
+    cv2.imwrite(str(p19_png), st19)
+    cases.append({
+        "id": "F19_auth_narrow_wb_stack",
+        "category": "Authentic (3 Independent Narrow WBs)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p19_png),
+    })
+
+    # F20: P0 Forgery — Stacked narrow WB figure with H-flipped & brightness-tweaked loading control reuse
+    p20_png = tdir / "F20_narrow_wb_hflip.png"
+    wb_a = _make_narrow_wb(250, dark_bg=False)
+    wb_b = _make_narrow_wb(251, dark_bg=False)
+    wb_clone = np.clip(cv2.flip(wb_a, 1).astype(np.float32) * 0.90 + 16, 0, 255).astype(np.uint8)
+    st20 = np.full((180, 440, 3), 255, dtype=np.uint8)
+    st20[14:50, 30:410] = wb_a
+    st20[68:104, 30:410] = wb_b
+    st20[122:158, 30:410] = wb_clone
+    cv2.imwrite(str(p20_png), st20)
+    cases.append({
+        "id": "F20_p0_narrow_wb_clone",
+        "category": "Forgery (P0 Narrow WB H-Flip)",
+        "expected_anomaly": True,
+        "doc": extract_figures_from_file(p20_png),
+    })
+
+    # F21: P0 Forgery — Dark-background RT-PCR agarose gel stack with 180°-rotated strip reuse
+    p21_png = tdir / "F21_rtpcr_gel_rot180.png"
+    g_a = _make_narrow_wb(260, dark_bg=True)
+    g_b = _make_narrow_wb(261, dark_bg=True)
+    g_clone = cv2.rotate(g_a, cv2.ROTATE_180)
+    st21 = np.full((180, 440, 3), 255, dtype=np.uint8)
+    st21[14:50, 30:410] = g_a
+    st21[68:104, 30:410] = g_b
+    st21[122:158, 30:410] = g_clone
+    cv2.imwrite(str(p21_png), st21)
+    cases.append({
+        "id": "F21_p0_rtpcr_gel_rot180",
+        "category": "Forgery (P0 RT-PCR Gel Rot-180)",
+        "expected_anomaly": True,
+        "doc": extract_figures_from_file(p21_png),
+    })
+
+    # F22: P1 Forgery — Small 120x84 dark GFP stacked on brightfield (0px gap!) + 1px fine-seam compound split
+    p22_png = tdir / "F22_small_fluoro_1px.png"
+    fl_s1 = make_bio_texture(270, (84, 120), fluorescence_channel=1)
+    bf_s1 = make_bio_texture(271, (84, 120))
+    bf_s2 = make_bio_texture(272, (84, 120))
+    col1 = np.vstack([fl_s1, bf_s1])
+    col2 = np.vstack([cv2.flip(fl_s1, 1), bf_s2])
+    # 1px razor-thin white divider between col1 & col2!
+    seam1px = np.full((col1.shape[0], 1, 3), 255, dtype=np.uint8)
+    cv2.imwrite(str(p22_png), np.hstack([col1, seam1px, col2]))
+    cases.append({
+        "id": "F22_p1_small_fluoro_1px",
+        "category": "Forgery (P1 Small Fluoro + 1px Seam)",
+        "expected_anomaly": True,
+        "doc": extract_figures_from_file(p22_png),
+    })
+
+    return cases
+
+
+def main() -> int:
+    t0 = time.time()
+    rows_out: list[dict[str, Any]] = []
+    passed = 0
+
+    with tempfile.TemporaryDirectory() as td:
+        cases = _build_cases(Path(td))
+        for c in cases:
+            res = run_pipeline([c["doc"]], sensitivity="standard")
+            s = res["summary"]
+            has_anom = s["total_findings"] > 0
+            if c.get("e2e_check"):
+                ok = (s["cross_panel_count"] == 1) and (s["spectra_clone_count"] == 1) and (s["total_findings"] == 2)
+            else:
+                ok = (has_anom == c["expected_anomaly"])
+
+            if ok:
+                passed += 1
+            rows_out.append({
+                "id": c["id"],
+                "category": c["category"],
+                "expected": "ANOMALY" if c["expected_anomaly"] else "NORMAL",
+                "observed": s["overall_verdict"],
+                "findings": s["total_findings"],
+                "cross_panel": s["cross_panel_count"],
+                "wb_strip": s.get("wb_strip_clone_count", 0),
+                "copymove": s["copymove_count"],
+                "wb": s["wb_retouch_count"],
+                "spectra": s["spectra_clone_count"],
+                "passed": ok,
+                "elapsed_sec": s["elapsed_sec"],
+            })
+
+    total = len(rows_out)
+    auth = [r for r in rows_out if r["expected"] == "NORMAL"]
+    forg = [r for r in rows_out if r["expected"] == "ANOMALY"]
+    fp = sum(1 for r in auth if r["findings"] > 0)
+    tp = sum(1 for r in forg if r["passed"])
+    fn = len(forg) - tp
+    prec = tp / (tp + fp) if (tp + fp) > 0 else 1.0
+    rec = tp / (tp + fn) if (tp + fn) > 0 else 1.0
+    fpr = fp / len(auth) if auth else 0.0
+    elapsed = round(time.time() - t0, 2)
+
+    report = {
+        "benchmark": "FigClone-Bench-22",
+        "total_cases": total,
+        "exact_passed": passed,
+        "accuracy": round(passed / total, 4),
+        "precision": round(prec, 4),
+        "recall": round(rec, 4),
+        "authentic_fpr": round(fpr, 4),
+        "elapsed_sec": elapsed,
+        "cases": rows_out,
+    }
+    out_json = Path(__file__).resolve().parent / "benchmark_results.json"
+    out_json.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print(f"\n=== FigClone-Bench-22 ({elapsed:.2f}s) ===")
+    for r in rows_out:
+        mark = "PASS" if r["passed"] else "FAIL"
+        print(
+            f"  [{mark}] {r['id']:26s} | exp={r['expected']:7s} | got={r['observed']:10s} | "
+            f"alerts={r['findings']} (pair={r['cross_panel']}, wbs={r['wb_strip']}, cm={r['copymove']}, wb={r['wb']}, spec={r['spectra']})"
+        )
+    print(
+        f"\nResult: {passed}/{total} ({passed / total * 100:.1f}%) | "
+        f"Precision={prec * 100:.1f}% | Recall={rec * 100:.1f}% | Authentic FPR={fpr * 100:.1f}%"
+    )
+    return 0 if passed == total else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

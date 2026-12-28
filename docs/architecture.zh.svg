@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 470" width="1160" height="470">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font: 700 18px 'Microsoft YaHei', 'Segoe UI', sans-serif; fill: #0F2942; }
+      .sub { font: 400 12px 'Microsoft YaHei', 'Segoe UI', sans-serif; fill: #64748B; }
+      .boxTitle { font: 700 12.5px 'Microsoft YaHei', 'Segoe UI', sans-serif; fill: #0F2942; }
+      .boxTitleWhite { font: 700 13px 'Microsoft YaHei', 'Segoe UI', sans-serif; fill: #FFFFFF; }
+      .boxBody { font: 400 10.8px 'Microsoft YaHei', 'Segoe UI', sans-serif; fill: #334155; }
+      .mono { font: 600 10.2px 'JetBrains Mono', Consolas, monospace; fill: #059669; }
+    </style>
+  </defs>
+
+  <rect width="1160" height="470" rx="14" fill="url(#bg)" stroke="#CBD5E1"/>
+  <text x="28" y="36" class="title">FigCloneChecker v1.2.0 — 纯 CPU 六引擎科研图像、WB 窄条带与矢量谱图取证架构</text>
+  <text x="28" y="56" class="sub">100% 本地离线零显卡 · RootSIFT + MAGSAC++ + P0 WB/RT-PCR 窄条带 NCC + P1 小图增强 + Sherloq + PDF 矢量谱图 · Bench-22 实测 22/22 (0% 误报)</text>
+
+  <!-- Column 1 -->
+  <rect x="28" y="80" width="202" height="356" rx="10" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4"/>
+  <rect x="28" y="80" width="202" height="34" rx="10" fill="#0F2942"/>
+  <text x="129" y="102" text-anchor="middle" class="boxTitleWhite">1. 无损抽图与抗误报护栏</text>
+  <text x="42" y="138" class="boxTitle">多格式输入</text>
+  <text x="42" y="155" class="boxBody">• PDF 底层原图无损抽取</text>
+  <text x="42" y="171" class="boxBody">• PDF 矢量绘图路径解析</text>
+  <text x="42" y="187" class="boxBody">• Word (.docx) 内嵌图片</text>
+  <text x="42" y="203" class="boxBody">• 多篇投稿 PDF 批量目录</text>
+  <text x="42" y="232" class="boxTitle">P1 细缝切分与抗过拟合</text>
+  <text x="42" y="249" class="boxBody">• 白/黑缝 + 1px 极细缝切分</text>
+  <text x="42" y="265" class="boxBody">• 0px 暗荧光/明场模态切分</text>
+  <text x="42" y="281" class="boxBody">• 剔除图表/图例/热图/水印</text>
+  <text x="42" y="297" class="boxBody">• 自动屏蔽四角标号与比例尺</text>
+  <text x="42" y="313" class="boxBody">• 豁免合法荧光单通道/Merge</text>
+  <text x="42" y="344" class="boxTitle">多论文隔离</text>
+  <text x="42" y="361" class="boxBody">• 默认逐篇独立核查不混杂</text>
+  <text x="42" y="377" class="boxBody">• 可选开启跨论文抄图查重</text>
+  <text x="42" y="416" class="mono">无截屏压缩失真</text>
+
+  <line x1="230" y1="258" x2="262" y2="258" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Column 2: 6 Engines -->
+  <rect x="266" y="80" width="602" height="356" rx="10" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="266" y="80" width="602" height="34" rx="10" fill="#0F2942"/>
+  <text x="567" y="102" text-anchor="middle" class="boxTitleWhite">2. 六大本地纯 CPU 图像、窄条带与谱图取证引擎</text>
+
+  <rect x="282" y="126" width="278" height="92" rx="8" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="294" y="145" class="boxTitle">E1. 跨子图复用（完备 O(2) 群）</text>
+  <text x="294" y="162" class="boxBody">• RootSIFT（原图+翻）+ 荧光最大通道</text>
+  <text x="294" y="177" class="boxBody">• P1 小图(&lt;220px)/暗荧光 2× 增强提取</text>
+  <text x="294" y="192" class="boxBody">• MAGSAC++ 单应矩阵 + 校正后像素 NCC</text>
+  <text x="294" y="209" class="mono">copy-move-detection-keypoint</text>
+
+  <rect x="574" y="126" width="278" height="92" rx="8" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="586" y="145" class="boxTitle">E2. P0 WB / RT-PCR 窄条带密集 NCC</text>
+  <text x="586" y="162" class="boxBody">• 形态学自动抠取 22–135px 黑/白底条带</text>
+  <text x="586" y="177" class="boxBody">• 像素 2D + 高频轮廓胶粒双通道 NCC</text>
+  <text x="586" y="192" class="boxBody">• 抓镜像/180°/反相/≥3 泳道局部拼接</text>
+  <text x="586" y="209" class="mono">破解 SIFT 窄条带漏检痛点</text>
+
+  <rect x="282" y="229" width="278" height="92" rx="8" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="294" y="248" class="boxTitle">E3. 单图内部 Copy-Move 克隆</text>
+  <text x="294" y="265" class="boxBody">• 远距 RootSIFT 自匹配排除近邻噪点</text>
+  <text x="294" y="280" class="boxBody">• 相似变换 RANSAC（平移 + 旋转粘贴）</text>
+  <text x="294" y="295" class="boxBody">• 非重叠区(IoU≤0.16)与区块 NCC 门控</text>
+  <text x="294" y="312" class="mono">同视野局部复制粘贴定位</text>
+
+  <rect x="574" y="229" width="278" height="92" rx="8" fill="#FFFBEB" stroke="#FDE68A"/>
+  <text x="586" y="248" class="boxTitle">E4. WB 拼接缝 &amp; Sherloq 照妖镜</text>
+  <text x="586" y="265" class="boxBody">• 双侧纹理校验贯穿性竖直拼接断层</text>
+  <text x="586" y="280" class="boxBody">• 含噪凝胶中零噪点抹平补丁自动检出</text>
+  <text x="586" y="295" class="boxBody">• 6 路实时滤镜：CLAHE/伪彩/ELA/噪声图</text>
+  <text x="586" y="312" class="mono">GuidoBartoli/sherloq</text>
+
+  <rect x="282" y="332" width="278" height="92" rx="8" fill="#F5F3FF" stroke="#DDD6FE"/>
+  <text x="294" y="351" class="boxTitle">E5. PDF 矢量谱图平移克隆（材料学）</text>
+  <text x="294" y="368" class="boxBody">• 直接提取 XRD / FTIR / TGA 矢量折线</text>
+  <text x="294" y="383" class="boxBody">• 形态相关 r + 去基线高频噪声 NCC</text>
+  <text x="294" y="398" class="boxBody">• 精准识破改色、纵向平移与线性拉伸</text>
+  <text x="294" y="415" class="mono">填补开源桌面端空白</text>
+
+  <rect x="574" y="332" width="278" height="92" rx="8" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="586" y="351" class="boxTitle">E6. 逐篇取证图版与质控汇总</text>
+  <text x="586" y="368" class="boxBody">• 红框连线图 + WB 3 行铁证对照板</text>
+  <text x="586" y="383" class="boxBody">• 几何/条带对齐叠合对自动导出</text>
+  <text x="586" y="398" class="boxBody">• 摄影区纹理门控与各向异性约束</text>
+  <text x="586" y="415" class="mono">Bench-22 阴性对照 0.0% 误报</text>
+
+  <line x1="868" y1="258" x2="900" y2="258" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Column 3 -->
+  <rect x="904" y="80" width="228" height="356" rx="10" fill="#FFFFFF" stroke="#059669" stroke-width="1.6"/>
+  <rect x="904" y="80" width="228" height="34" rx="10" fill="#059669"/>
+  <text x="1018" y="102" text-anchor="middle" class="boxTitleWhite">3. 逐篇交互核验与报告交付</text>
+  <text x="918" y="138" class="boxTitle">Win11 Fluent 交互核验器</text>
+  <text x="918" y="155" class="boxBody">• 逐篇卡片切换（◀ 上/下一篇 ▶）</text>
+  <text x="918" y="171" class="boxBody">• 红框连线 &amp; WB 三行对比铁证</text>
+  <text x="918" y="187" class="boxBody">• 几何校正透明度叠合滑块</text>
+  <text x="918" y="203" class="boxBody">• 卷帘对比（Split Wipe）</text>
+  <text x="918" y="219" class="boxBody">• 6 路 WB 实时照妖镜</text>
+  <text x="918" y="252" class="boxTitle">全套交付物</text>
+  <text x="918" y="269" class="boxBody">• 分论文总览 + 多 Sheet Excel</text>
+  <text x="918" y="285" class="boxBody">• 按篇分节嵌红框 Word 报告</text>
+  <text x="918" y="301" class="boxBody">• 完整 JSON 与高清证据 PNG</text>
+  <text x="918" y="317" class="boxBody">• 命令行批处理（--cli）</text>
+  <text x="918" y="333" class="boxBody">• 免安装单文件 Win64 EXE</text>
+  <text x="918" y="416" class="mono">编辑 3 秒肉眼定案</text>
+</svg>

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 470" width="1160" height="470">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font: 700 18px 'Segoe UI', Inter, Arial, sans-serif; fill: #0F2942; }
+      .sub { font: 400 12px 'Segoe UI', Inter, Arial, sans-serif; fill: #64748B; }
+      .boxTitle { font: 700 12.5px 'Segoe UI', Inter, Arial, sans-serif; fill: #0F2942; }
+      .boxTitleWhite { font: 700 13px 'Segoe UI', Inter, Arial, sans-serif; fill: #FFFFFF; }
+      .boxBody { font: 400 10.8px 'Segoe UI', Inter, Arial, sans-serif; fill: #334155; }
+      .mono { font: 600 10.2px 'JetBrains Mono', Consolas, monospace; fill: #059669; }
+    </style>
+  </defs>
+
+  <rect width="1160" height="470" rx="14" fill="url(#bg)" stroke="#CBD5E1"/>
+  <text x="28" y="36" class="title">FigCloneChecker v1.2.0 — 6-Engine Pure-CPU Image, WB Strip &amp; Vector Spectra Architecture</text>
+  <text x="28" y="56" class="sub">100% Offline Local CPU · RootSIFT + MAGSAC++ + P0 WB/RT-PCR Strip NCC + P1 Small-Panel 2x + Sherloq + PDF Vector Spectra · Bench-22: 22/22 (0% FPR)</text>
+
+  <!-- Column 1: Lossless Extraction & Anti-FP -->
+  <rect x="28" y="80" width="202" height="356" rx="10" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4"/>
+  <rect x="28" y="80" width="202" height="34" rx="10" fill="#0F2942"/>
+  <text x="129" y="102" text-anchor="middle" class="boxTitleWhite">1. Lossless Extract &amp; Guard</text>
+  <text x="42" y="138" class="boxTitle">Input Sources</text>
+  <text x="42" y="155" class="boxBody">• PDF Raw Embedded Figs</text>
+  <text x="42" y="171" class="boxBody">• PDF Vector Drawings</text>
+  <text x="42" y="187" class="boxBody">• Word (.docx) Media</text>
+  <text x="42" y="203" class="boxBody">• Multi-Paper Folders</text>
+  <text x="42" y="232" class="boxTitle">P1 Splitting &amp; Anti-FP</text>
+  <text x="42" y="249" class="boxBody">• White/Black + 1px Seams</text>
+  <text x="42" y="265" class="boxBody">• Dark/Bright Modality Split</text>
+  <text x="42" y="281" class="boxBody">• Chart/Legend/Watermark Filter</text>
+  <text x="42" y="297" class="boxBody">• Corner Tag &amp; Scale Mask</text>
+  <text x="42" y="313" class="boxBody">• Single-Ch vs Merge Guard</text>
+  <text x="42" y="344" class="boxTitle">Batch Isolation</text>
+  <text x="42" y="361" class="boxBody">• Paper-by-Paper Default</text>
+  <text x="42" y="377" class="boxBody">• Optional Cross-Doc Toggle</text>
+  <text x="42" y="416" class="mono">Zero Screenshot Blur</text>
+
+  <line x1="230" y1="258" x2="262" y2="258" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Column 2: 6 Engines -->
+  <rect x="266" y="80" width="602" height="356" rx="10" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="266" y="80" width="602" height="34" rx="10" fill="#0F2942"/>
+  <text x="567" y="102" text-anchor="middle" class="boxTitleWhite">2. Six Parallel Local-CPU Forensic Engines</text>
+
+  <rect x="282" y="126" width="278" height="92" rx="8" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="294" y="145" class="boxTitle">E1. Cross-Panel Reuse (O(2) Complete)</text>
+  <text x="294" y="162" class="boxBody">• RootSIFT (Orig + H-Flip) + Max-Ch Fluoro</text>
+  <text x="294" y="177" class="boxBody">• P1 Small-Panel (&lt;220px) 2× Upsample</text>
+  <text x="294" y="192" class="boxBody">• USAC_MAGSAC + Post-Warp Pixel NCC</text>
+  <text x="294" y="209" class="mono">copy-move-detection-keypoint</text>
+
+  <rect x="574" y="126" width="278" height="92" rx="8" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="586" y="145" class="boxTitle">E2. P0 WB / RT-PCR Narrow-Strip NCC</text>
+  <text x="586" y="162" class="boxBody">• Isolates 22–135px Light/Dark Gel Strips</text>
+  <text x="586" y="177" class="boxBody">• Dense 2D + High-Pass Band-Grain NCC</text>
+  <text x="586" y="192" class="boxBody">• Flips, 180° Rot, Invert &amp; ≥3-Lane Splice</text>
+  <text x="586" y="209" class="mono">Solves SIFT Keypoint Starvation</text>
+
+  <rect x="282" y="229" width="278" height="92" rx="8" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="294" y="248" class="boxTitle">E3. Intra-Panel Copy-Move Cloning</text>
+  <text x="294" y="265" class="boxBody">• Distant RootSIFT Self-KNN Matching</text>
+  <text x="294" y="280" class="boxBody">• Similarity RANSAC (Shift + Rotation)</text>
+  <text x="294" y="295" class="boxBody">• Disjoint IoU (≤0.16) &amp; Patch NCC Guard</text>
+  <text x="294" y="312" class="mono">Single-Image Forgery Localization</text>
+
+  <rect x="574" y="229" width="278" height="92" rx="8" fill="#FFFBEB" stroke="#FDE68A"/>
+  <text x="586" y="248" class="boxTitle">E4. WB Splice &amp; Sherloq Inspector</text>
+  <text x="586" y="265" class="boxBody">• Flank-Verified Vertical Splice Detector</text>
+  <text x="586" y="280" class="boxBody">• Zero-Noise Erased Flat-Patch Detector</text>
+  <text x="586" y="295" class="boxBody">• Live CLAHE / Inferno / ELA / Noise Views</text>
+  <text x="586" y="312" class="mono">GuidoBartoli/sherloq</text>
+
+  <rect x="282" y="332" width="278" height="92" rx="8" fill="#F5F3FF" stroke="#DDD6FE"/>
+  <text x="294" y="351" class="boxTitle">E5. PDF Vector Spectra Clones</text>
+  <text x="294" y="368" class="boxBody">• Direct Vector Polylines (XRD/FTIR/TGA)</text>
+  <text x="294" y="383" class="boxBody">• Shape r + High-Pass Detrended NCC</text>
+  <text x="294" y="398" class="boxBody">• Shifted, Re-Colored &amp; Scaled Curves</text>
+  <text x="294" y="415" class="mono">Materials Science Exclusive</text>
+
+  <rect x="574" y="332" width="278" height="92" rx="8" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="586" y="351" class="boxTitle">E6. Per-Paper Evidence Synthesizer</text>
+  <text x="586" y="368" class="boxBody">• Red-Box + Keypoint &amp; 3-Row WB Plates</text>
+  <text x="586" y="383" class="boxBody">• Aligned Overlay Pair PNG Exports</text>
+  <text x="586" y="398" class="boxBody">• Photographic Content &amp; Anisotropy Gate</text>
+  <text x="586" y="415" class="mono">0.0% Authentic FPR (Bench-22)</text>
+
+  <line x1="868" y1="258" x2="900" y2="258" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Column 3: Interactive Proofs & Reports -->
+  <rect x="904" y="80" width="228" height="356" rx="10" fill="#FFFFFF" stroke="#059669" stroke-width="1.6"/>
+  <rect x="904" y="80" width="228" height="34" rx="10" fill="#059669"/>
+  <text x="1018" y="102" text-anchor="middle" class="boxTitleWhite">3. Interactive Proofs &amp; Reports</text>
+  <text x="918" y="138" class="boxTitle">Win11 Fluent Desktop UI</text>
+  <text x="918" y="155" class="boxBody">• Paper-by-Paper Navigator</text>
+  <text x="918" y="171" class="boxBody">• Red-Box &amp; 3-Row WB Plates</text>
+  <text x="918" y="187" class="boxBody">• Warped Overlay Opacity Slider</text>
+  <text x="918" y="203" class="boxBody">• Split-Curtain Wiper View</text>
+  <text x="918" y="219" class="boxBody">• 6 Live Sherloq WB Filters</text>
+  <text x="918" y="252" class="boxTitle">Audit Deliverables</text>
+  <text x="918" y="269" class="boxBody">• Per-Paper Summary Excel</text>
+  <text x="918" y="285" class="boxBody">• Proof-Embedded Word (.docx)</text>
+  <text x="918" y="301" class="boxBody">• Full JSON + Standalone PNGs</text>
+  <text x="918" y="317" class="boxBody">• Headless CLI (--cli)</text>
+  <text x="918" y="333" class="boxBody">• Standalone Win64 EXE</text>
+  <text x="918" y="416" class="mono">3-Second Human Verification</text>
+</svg>
