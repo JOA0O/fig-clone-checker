@@ -18,8 +18,8 @@
   </defs>
 
   <rect width="1160" height="470" rx="14" fill="url(#bg)" stroke="#CBD5E1"/>
-  <text x="28" y="36" class="title">FigCloneChecker v1.2.0 — 6-Engine Pure-CPU Image, WB Strip &amp; Vector Spectra Architecture</text>
-  <text x="28" y="56" class="sub">100% Offline Local CPU · RootSIFT + MAGSAC++ + P0 WB/RT-PCR Strip NCC + P1 Small-Panel 2x + Sherloq + PDF Vector Spectra · Bench-22: 22/22 (0% FPR)</text>
+  <text x="28" y="36" class="title">FigCloneChecker v1.3.0 — 6-Engine Pure-CPU Image, WB Strip &amp; Vector Spectra Architecture</text>
+  <text x="28" y="56" class="sub">100% Offline Local CPU · RootSIFT + MAGSAC++ + Zoom/Schematic/GA &amp; SEM-EDS Anti-FP + WB Strip NCC + Sherloq + Vector Spectra · Bench-26: 26/26 (0% FPR)</text>
 
   <!-- Column 1: Lossless Extraction & Anti-FP -->
   <rect x="28" y="80" width="202" height="356" rx="10" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4"/>
@@ -33,9 +33,9 @@
   <text x="42" y="232" class="boxTitle">P1 Splitting &amp; Anti-FP</text>
   <text x="42" y="249" class="boxBody">• White/Black + 1px Seams</text>
   <text x="42" y="265" class="boxBody">• Dark/Bright Modality Split</text>
-  <text x="42" y="281" class="boxBody">• Chart/Legend/Watermark Filter</text>
-  <text x="42" y="297" class="boxBody">• Corner Tag &amp; Scale Mask</text>
-  <text x="42" y="313" class="boxBody">• Single-Ch vs Merge Guard</text>
+  <text x="42" y="281" class="boxBody">• Chart / Schematic / GA Filter</text>
+  <text x="42" y="297" class="boxBody">• Zoom-Inset &amp; ROI Box Guard</text>
+  <text x="42" y="313" class="boxBody">• SEM+EDS &amp; Fluoro Merge Guard</text>
   <text x="42" y="344" class="boxTitle">Batch Isolation</text>
   <text x="42" y="361" class="boxBody">• Paper-by-Paper Default</text>
   <text x="42" y="377" class="boxBody">• Optional Cross-Doc Toggle</text>
@@ -88,7 +88,7 @@
   <text x="586" y="368" class="boxBody">• Red-Box + Keypoint &amp; 3-Row WB Plates</text>
   <text x="586" y="383" class="boxBody">• Aligned Overlay Pair PNG Exports</text>
   <text x="586" y="398" class="boxBody">• Photographic Content &amp; Anisotropy Gate</text>
-  <text x="586" y="415" class="mono">0.0% Authentic FPR (Bench-22)</text>
+  <text x="586" y="415" class="mono">0.0% Authentic FPR (Bench-26)</text>
 
   <line x1="868" y1="258" x2="900" y2="258" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
 

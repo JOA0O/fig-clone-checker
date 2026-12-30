@@ -1,12 +1,12 @@
 {
-  "benchmark": "FigClone-Bench-22",
-  "total_cases": 22,
-  "exact_passed": 22,
+  "benchmark": "FigClone-Bench-26",
+  "total_cases": 26,
+  "exact_passed": 26,
   "accuracy": 1.0,
   "precision": 1.0,
   "recall": 1.0,
   "authentic_fpr": 0.0,
-  "elapsed_sec": 1.45,
+  "elapsed_sec": 1.91,
   "cases": [
     {
       "id": "F01_auth_microscopy_bars",
@@ -20,7 +20,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.108
+      "elapsed_sec": 0.114
     },
     {
       "id": "F02_auth_fluorescence",
@@ -34,7 +34,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.085
+      "elapsed_sec": 0.091
     },
     {
       "id": "F03_auth_western_blot",
@@ -48,7 +48,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.044
+      "elapsed_sec": 0.043
     },
     {
       "id": "F04_auth_compound_pdf",
@@ -62,7 +62,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.059
+      "elapsed_sec": 0.066
     },
     {
       "id": "F05_auth_xrd_spectra",
@@ -90,7 +90,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.062
+      "elapsed_sec": 0.066
     },
     {
       "id": "F07_exact_duplicate",
@@ -104,7 +104,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.069
+      "elapsed_sec": 0.079
     },
     {
       "id": "F08_rotated_37deg",
@@ -118,7 +118,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.058
+      "elapsed_sec": 0.066
     },
     {
       "id": "F09_mirror_horizontal",
@@ -132,7 +132,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.063
+      "elapsed_sec": 0.073
     },
     {
       "id": "F10_mirror_vertical",
@@ -146,7 +146,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.063
+      "elapsed_sec": 0.073
     },
     {
       "id": "F11_crop_rescale_shift",
@@ -160,7 +160,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.063
+      "elapsed_sec": 0.073
     },
     {
       "id": "F12_fluoro_color_swap",
@@ -174,7 +174,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.073
+      "elapsed_sec": 0.08
     },
     {
       "id": "F13_intra_copymove_shift",
@@ -188,7 +188,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.041
+      "elapsed_sec": 0.043
     },
     {
       "id": "F14_intra_copymove_rot",
@@ -202,7 +202,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.041
+      "elapsed_sec": 0.044
     },
     {
       "id": "F15_wb_splice_retouch",
@@ -216,7 +216,7 @@
       "wb": 1,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.022
+      "elapsed_sec": 0.023
     },
     {
       "id": "F16_xrd_shifted_clone",
@@ -258,7 +258,7 @@
       "wb": 0,
       "spectra": 1,
       "passed": true,
-      "elapsed_sec": 0.115
+      "elapsed_sec": 0.134
     },
     {
       "id": "F19_auth_narrow_wb_stack",
@@ -272,7 +272,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.011
+      "elapsed_sec": 0.012
     },
     {
       "id": "F20_p0_narrow_wb_clone",
@@ -300,7 +300,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.011
+      "elapsed_sec": 0.012
     },
     {
       "id": "F22_p1_small_fluoro_1px",
@@ -314,7 +314,63 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.045
+      "elapsed_sec": 0.052
+    },
+    {
+      "id": "F23_auth_zoom_inset_callout",
+      "category": "Authentic (Zoom-In Callout Inset)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.04
+    },
+    {
+      "id": "F24_auth_pastel_schematic_icons",
+      "category": "Authentic (Pastel Mechanism Schematic)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "id": "F25_auth_ga_cross_page_pdf",
+      "category": "Authentic (Page-1 GA <-> Fig1 Schematic)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.0
+    },
+    {
+      "id": "F26_auth_sem_eds_and_framed_wb",
+      "category": "Authentic (SEM+EDS + Thick-Framed WBs)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.161
     }
   ]
 }

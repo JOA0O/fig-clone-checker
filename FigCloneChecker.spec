@@ -83,7 +83,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="FigCloneChecker-v1.2.0-win64",
+    name="FigCloneChecker-v1.3.0-win64",
     icon=str(app_icon_ico) if app_icon_ico.exists() else None,
     debug=False,
     bootloader_ignore_signals=False,

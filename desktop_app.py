@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FigCloneChecker v1.2.0 — Modern Windows 11 Fluent Desktop Application
+FigCloneChecker v1.3.0 — Modern Windows 11 Fluent Desktop Application
 Powered by React + Vite + Tailwind CSS inside a frameless pywebview window,
 backed by pure-CPU OpenCV RootSIFT + MAGSAC++ + WB/RT-PCR Strip NCC + WB Forensics + PDF Vector Spectra engines.
 
@@ -150,6 +150,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "check_wb_strips": True,
     "check_vector_spectra": True,
     "filter_charts": True,
+    "filter_smart_fp": True,
     "cross_doc_compare": False,
     "recursive": False,
     "default_output_dir": "",
@@ -456,6 +457,7 @@ def create_app(state: BackendState) -> Flask:
         check_wb_strips = bool(payload.get("check_wb_strips", s["check_wb_strips"]))
         check_sp = bool(payload.get("check_vector_spectra", s["check_vector_spectra"]))
         filter_charts = bool(payload.get("filter_charts", s["filter_charts"]))
+        filter_smart_fp = bool(payload.get("filter_smart_fp", s.get("filter_smart_fp", True)))
         cross_doc = bool(payload.get("cross_doc_compare", s["cross_doc_compare"]))
         sensitivity = str(payload.get("sensitivity") or s["sensitivity"])
 
@@ -493,6 +495,7 @@ def create_app(state: BackendState) -> Flask:
                     check_wb_strips=check_wb_strips,
                     check_vector_spectra=check_sp,
                     filter_charts=filter_charts,
+                    filter_smart_fp=filter_smart_fp,
                     cross_doc_compare=cross_doc,
                     evidence_dir=ev_dir,
                     progress_cb=lambda m: state.log_job(jid, m),

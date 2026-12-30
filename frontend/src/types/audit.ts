@@ -10,6 +10,7 @@ export interface AppSettings {
   check_wb_strips: boolean;
   check_vector_spectra: boolean;
   filter_charts: boolean;
+  filter_smart_fp: boolean;
   cross_doc_compare: boolean;
   recursive: boolean;
   default_output_dir: string;
@@ -24,6 +25,7 @@ export interface DocumentSummary {
   panel_count: number;
   photo_panel_count?: number;
   filtered_chart_count?: number;
+  filtered_schematic_count?: number;
   wb_strip_count?: number;
   vector_curve_count: number;
   findings_count?: number;
@@ -79,6 +81,10 @@ export interface AuditResult {
     total_panels: number;
     photo_panels?: number;
     filtered_chart_panels?: number;
+    filtered_schematic_panels?: number;
+    suppressed_zoom_count?: number;
+    suppressed_multimodal_count?: number;
+    suppressed_ga_reuse_count?: number;
     total_wb_strips?: number;
     total_vector_curves: number;
     total_findings: number;
@@ -94,6 +100,7 @@ export interface AuditResult {
     elapsed_sec: number;
     sensitivity: string;
     filter_charts?: boolean;
+    filter_smart_fp?: boolean;
     cross_doc_compare?: boolean;
   };
   documents: DocumentSummary[];

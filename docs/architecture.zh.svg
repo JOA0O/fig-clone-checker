@@ -18,8 +18,8 @@
   </defs>
 
   <rect width="1160" height="470" rx="14" fill="url(#bg)" stroke="#CBD5E1"/>
-  <text x="28" y="36" class="title">FigCloneChecker v1.2.0 — 纯 CPU 六引擎科研图像、WB 窄条带与矢量谱图取证架构</text>
-  <text x="28" y="56" class="sub">100% 本地离线零显卡 · RootSIFT + MAGSAC++ + P0 WB/RT-PCR 窄条带 NCC + P1 小图增强 + Sherloq + PDF 矢量谱图 · Bench-22 实测 22/22 (0% 误报)</text>
+  <text x="28" y="36" class="title">FigCloneChecker v1.3.0 — 纯 CPU 六引擎科研图像、WB 窄条带与矢量谱图取证架构</text>
+  <text x="28" y="56" class="sub">100% 本地离线零显卡 · RootSIFT + MAGSAC++ + 放大框/示意图/GA/EDS 智能防误报 + WB 窄条带 NCC + Sherloq + 矢量谱图 · Bench-26 实测 26/26 (0% 误报)</text>
 
   <!-- Column 1 -->
   <rect x="28" y="80" width="202" height="356" rx="10" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4"/>
@@ -33,9 +33,9 @@
   <text x="42" y="232" class="boxTitle">P1 细缝切分与抗过拟合</text>
   <text x="42" y="249" class="boxBody">• 白/黑缝 + 1px 极细缝切分</text>
   <text x="42" y="265" class="boxBody">• 0px 暗荧光/明场模态切分</text>
-  <text x="42" y="281" class="boxBody">• 剔除图表/图例/热图/水印</text>
-  <text x="42" y="297" class="boxBody">• 自动屏蔽四角标号与比例尺</text>
-  <text x="42" y="313" class="boxBody">• 豁免合法荧光单通道/Merge</text>
+  <text x="42" y="281" class="boxBody">• 屏蔽图表/渐变示意图/首页 GA</text>
+  <text x="42" y="297" class="boxBody">• 豁免高低倍 ROI 放大选框</text>
+  <text x="42" y="313" class="boxBody">• 豁免 SEM+EDS 与荧光 Merge</text>
   <text x="42" y="344" class="boxTitle">多论文隔离</text>
   <text x="42" y="361" class="boxBody">• 默认逐篇独立核查不混杂</text>
   <text x="42" y="377" class="boxBody">• 可选开启跨论文抄图查重</text>
@@ -88,7 +88,7 @@
   <text x="586" y="368" class="boxBody">• 红框连线图 + WB 3 行铁证对照板</text>
   <text x="586" y="383" class="boxBody">• 几何/条带对齐叠合对自动导出</text>
   <text x="586" y="398" class="boxBody">• 摄影区纹理门控与各向异性约束</text>
-  <text x="586" y="415" class="mono">Bench-22 阴性对照 0.0% 误报</text>
+  <text x="586" y="415" class="mono">Bench-26 阴性对照 0.0% 误报</text>
 
   <line x1="868" y1="258" x2="900" y2="258" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
 

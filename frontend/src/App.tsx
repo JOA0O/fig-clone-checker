@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   check_wb_strips: true,
   check_vector_spectra: true,
   filter_charts: true,
+  filter_smart_fp: true,
   cross_doc_compare: false,
   recursive: false,
   default_output_dir: '',
@@ -31,6 +32,7 @@ type ToggleableSettingKey =
   | 'check_wb_strips'
   | 'check_vector_spectra'
   | 'filter_charts'
+  | 'filter_smart_fp'
   | 'cross_doc_compare'
   | 'recursive';
 
@@ -38,7 +40,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('audit');
   const [lang, setLang] = useState<Lang>('zh');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [version, setVersion] = useState('1.2.0');
+  const [version, setVersion] = useState('1.3.0');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
@@ -50,7 +52,7 @@ export const App: React.FC = () => {
   const [sandboxResult, setSandboxResult] = useState<AuditResult | null>(null);
 
   const [isRunning, setIsRunning] = useState(false);
-  const [logs, setLogs] = useState<string[]>(['[Ready] FigCloneChecker v1.2.0 pure-CPU 6-Engine (RootSIFT + WB Strip NCC + Small-Fluoro Boost) initialized.']);
+  const [logs, setLogs] = useState<string[]>(['[Ready] FigCloneChecker v1.3.0 pure-CPU 6-Engine (Zoom-Inset / Schematic-GA / SEM-EDS Anti-FP) initialized.']);
   const [logOpen, setLogOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState('就绪 · 拖入单篇或批量论文 PDF / DOCX / 图片目录，支持逐篇清晰核查');
   const pollRef = useRef<number | null>(null);

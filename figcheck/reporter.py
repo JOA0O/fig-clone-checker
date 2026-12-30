@@ -85,7 +85,19 @@ def build_excel_report(result: dict[str, Any], out_path: Path) -> Path:
     _append_safe(ws1, ["核查指标", "数值", "说明"])
     _append_safe(ws1, ["检测时间", s.get("generated_at", datetime.now().strftime("%Y-%m-%d %H:%M:%S")), "RootSIFT + MAGSAC++ + 图内 Copy-Move + WB 照妖镜 + PDF 矢量谱图克隆"])
     _append_safe(ws1, ["核查文档/图片数", s.get("total_docs", 0), "支持 PDF / DOCX / PNG / JPG / TIFF / BMP / WEBP"])
-    _append_safe(ws1, ["提取并拆分子图总数", s.get("total_panels", 0), f"实拍/显微/条带图 {s.get('photo_panels', s.get('total_panels', 0))} 个，已过滤图表/角标 {s.get('filtered_chart_panels', 0)} 个"])
+    _append_safe(
+        ws1,
+        [
+            "提取并拆分子图总数",
+            s.get("total_panels", 0),
+            (
+                f"实拍/显微/条带图 {s.get('photo_panels', s.get('total_panels', 0))} 个，"
+                f"已过滤图表/示意图/GA {s.get('filtered_chart_panels', 0)} 个"
+                f"（其中机理示意图/GA {s.get('filtered_schematic_panels', 0)} 个），"
+                f"智能豁免局部放大 {s.get('suppressed_zoom_count', 0)} 组、多通道/EDS同视野 {s.get('suppressed_multimodal_count', 0)} 组"
+            ),
+        ],
+    )
     _append_safe(ws1, ["提取 WB/凝胶窄条带数", s.get("total_wb_strips", 0), "P0 专用窄条带通道（支持 15–135 px 高单条蛋白/RT-PCR 凝胶复用查重）"])
     _append_safe(ws1, ["提取 PDF 矢量曲线数", s.get("total_vector_curves", 0), "用于 XRD / FTIR / Raman / 释药曲线平移克隆查重"])
     _append_safe(ws1, ["高危复用/克隆 (HIGH_CLONE)", s.get("HIGH_CLONE", 0), "通过 MAGSAC++ 几何一致性与像素级 NCC 双重核验"])
@@ -224,7 +236,7 @@ def build_word_report(result: dict[str, Any], out_path: Path) -> Path:
     p_s = doc.add_paragraph()
     p_s.alignment = WD_ALIGN_PARAGRAPH.CENTER
     rs = p_s.add_run(
-        f"FigCloneChecker v{s.get('version', '1.2.0')}  |  生成时间：{s.get('generated_at', '')}  |  RootSIFT + MAGSAC++ + WB 窄条带 NCC + WB 照妖镜 + PDF 矢量谱图"
+        f"FigCloneChecker v{s.get('version', '1.3.0')}  |  生成时间：{s.get('generated_at', '')}  |  RootSIFT + MAGSAC++ + WB 窄条带 NCC + 放大框/示意图/多模态智能豁免"
     )
     rs.font.size = Pt(9.2)
     rs.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)

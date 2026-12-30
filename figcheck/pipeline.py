@@ -19,7 +19,13 @@ from typing import Any, Callable, Sequence
 from . import __version__
 from .extractor import ExtractedFigureDoc, ExtractedPanel, VectorCurve
 from .forensics import analyze_wb_and_retouch, detect_vector_spectra_clones
-from .matcher import PanelFeatures, detect_intra_copy_move, extract_panel_features, match_panel_pair
+from .matcher import (
+    PanelFeatures,
+    detect_intra_copy_move,
+    extract_panel_features,
+    filter_multimodal_grid_pairs,
+    match_panel_pair,
+)
 from .visualizer import (
     _save_bgr_png,
     render_copymove_proof_image,
@@ -41,6 +47,7 @@ def run_pipeline(
     check_wb_strips: bool = True,
     check_vector_spectra: bool = True,
     filter_charts: bool = True,
+    filter_smart_fp: bool = True,
     cross_doc_compare: bool = False,
     evidence_dir: Path | None = None,
     progress_cb: Callable[[str], None] | None = None,
@@ -55,14 +62,17 @@ def run_pipeline(
     effective_cross_doc = bool(cross_doc_compare or all_standalone_imgs)
 
     analyzable_panels: list[ExtractedPanel] = [
-        p for p in all_panels if (not filter_charts) or (p.panel_kind != "chart_or_text")
+        p for p in all_panels if (not filter_charts) or (p.panel_kind not in ("chart_or_text", "schematic_or_ga"))
     ]
     filtered_out_cnt = len(all_panels) - len(analyzable_panels)
+    filtered_schematic_cnt = (
+        sum(1 for p in all_panels if p.panel_kind == "schematic_or_ga") if filter_charts else 0
+    )
 
     if progress_cb:
         progress_cb(
             f"Extracting RootSIFT features for {len(analyzable_panels)} photo panel(s) "
-            f"(filtered {filtered_out_cnt} charts/labels) + {len(all_wb_strips)} WB/gel strip(s) across {len(documents)} file(s)..."
+            f"(filtered {filtered_out_cnt} charts/schematics/GA) + {len(all_wb_strips)} WB/gel strip(s) across {len(documents)} file(s)..."
         )
 
     # 1. Extract RootSIFT features once per photographic panel (with P1 2x small-panel upsampling)
@@ -111,31 +121,47 @@ def run_pipeline(
         mode_tag = "within + cross-document" if effective_cross_doc else "per-document isolated"
         progress_cb(f"Running RootSIFT + MAGSAC++ screening ({len(pair_candidates)} pair(s), {mode_tag})...")
 
+    raw_pair_hits: list[tuple[int, int, dict[str, Any]]] = []
+    suppress_stats: dict[str, int] = {}
     for i, j in pair_candidates:
-        res = match_panel_pair(feats[i], feats[j], sensitivity=sensitivity)
+        res = match_panel_pair(
+            feats[i],
+            feats[j],
+            sensitivity=sensitivity,
+            filter_smart_fp=filter_smart_fp,
+            suppress_stats=suppress_stats,
+        )
         if res is not None:
-            res["finding_id"] = f"PAIR_{len(pair_matches) + 1:03d}"
-            res["finding_type"] = "CROSS_PANEL_REUSE"
-            res["panel_a_file"] = panel_file_map.get((res["doc_a_id"], res["panel_a_id"]), "")
-            res["panel_b_file"] = panel_file_map.get((res["doc_b_id"], res["panel_b_id"]), "")
-            if evidence_dir is not None:
-                pf = evidence_dir / f"{res['finding_id']}_proof.png"
-                ba = evidence_dir / f"{res['finding_id']}_base_a.png"
-                wb = evidence_dir / f"{res['finding_id']}_warped_b.png"
-                render_pair_proof_image(feats[i].panel, feats[j].panel, feats[i].work_scale, feats[j].work_scale, res, pf)
-                render_warped_overlay_pair(feats[i].panel, feats[j].panel, feats[i].work_scale, feats[j].work_scale, res, ba, wb)
-                res["proof_image"] = str(pf)
-                res["overlay_base_a"] = str(ba)
-                res["overlay_warped_b"] = str(wb)
-            res["summary_en"] = (
-                f"{res['panel_a_id']} & {res['panel_b_id']} share cloned photographic content "
-                f"({res['transform']}, {res['inliers']} MAGSAC++ inliers, warp NCC={res['warp_ncc']:.3f})."
-            )
-            res["summary_zh"] = (
-                f"子图 {res['panel_a_id']} 与 {res['panel_b_id']} 检出高度复用"
-                f"（变换类型：{res['transform']}，MAGSAC++ 几何内点 {res['inliers']} 个，校正后相关系数 NCC={res['warp_ncc']:.3f}）。"
-            )
-            pair_matches.append(res)
+            raw_pair_hits.append((i, j, res))
+
+    if filter_smart_fp and raw_pair_hits:
+        raw_pair_hits, grid_mm_sup = filter_multimodal_grid_pairs(raw_pair_hits, feats)
+        if grid_mm_sup > 0:
+            suppress_stats["multimodal"] = suppress_stats.get("multimodal", 0) + grid_mm_sup
+
+    for i, j, res in raw_pair_hits:
+        res["finding_id"] = f"PAIR_{len(pair_matches) + 1:03d}"
+        res["finding_type"] = "CROSS_PANEL_REUSE"
+        res["panel_a_file"] = panel_file_map.get((res["doc_a_id"], res["panel_a_id"]), "")
+        res["panel_b_file"] = panel_file_map.get((res["doc_b_id"], res["panel_b_id"]), "")
+        if evidence_dir is not None:
+            pf = evidence_dir / f"{res['finding_id']}_proof.png"
+            ba = evidence_dir / f"{res['finding_id']}_base_a.png"
+            wb = evidence_dir / f"{res['finding_id']}_warped_b.png"
+            render_pair_proof_image(feats[i].panel, feats[j].panel, feats[i].work_scale, feats[j].work_scale, res, pf)
+            render_warped_overlay_pair(feats[i].panel, feats[j].panel, feats[i].work_scale, feats[j].work_scale, res, ba, wb)
+            res["proof_image"] = str(pf)
+            res["overlay_base_a"] = str(ba)
+            res["overlay_warped_b"] = str(wb)
+        res["summary_en"] = (
+            f"{res['panel_a_id']} & {res['panel_b_id']} share cloned photographic content "
+            f"({res['transform']}, {res['inliers']} MAGSAC++ inliers, warp NCC={res['warp_ncc']:.3f})."
+        )
+        res["summary_zh"] = (
+            f"子图 {res['panel_a_id']} 与 {res['panel_b_id']} 检出高度复用"
+            f"（变换类型：{res['transform']}，MAGSAC++ 几何内点 {res['inliers']} 个，校正后相关系数 NCC={res['warp_ncc']:.3f}）。"
+        )
+        pair_matches.append(res)
 
     # 3. Single-Panel Intra Copy-Move Detection
     copymove_alerts: list[dict[str, Any]] = []
@@ -351,8 +377,9 @@ def run_pipeline(
         doc_findings = [f for f in findings if (f["doc_id"] == d.doc_id or f.get("doc_b_id") == d.doc_id)]
         d_high = sum(1 for f in doc_findings if f["verdict"] == "HIGH_CLONE")
         d_susp = sum(1 for f in doc_findings if f["verdict"] in ("SUSPICIOUS_MATCH", "SUSPICIOUS_RETOUCH"))
-        d_photo = sum(1 for p in d.panels if p.panel_kind != "chart_or_text")
+        d_photo = sum(1 for p in d.panels if p.panel_kind not in ("chart_or_text", "schematic_or_ga"))
         d_chart = len(d.panels) - d_photo
+        d_schematic = sum(1 for p in d.panels if p.panel_kind == "schematic_or_ga")
         d_strips = len(getattr(d, "wb_strips", []))
         d_verdict = "HIGH_CLONE" if d_high > 0 else ("SUSPICIOUS" if d_susp > 0 else "NORMAL")
         fname = Path(d.source_path).name if d.source_path and not d.source_path.startswith("<") else d.doc_id
@@ -365,6 +392,7 @@ def run_pipeline(
             "panel_count": len(d.panels),
             "photo_panel_count": d_photo,
             "filtered_chart_count": d_chart,
+            "filtered_schematic_count": d_schematic,
             "wb_strip_count": d_strips,
             "vector_curve_count": len(d.vector_curves),
             "findings_count": len(doc_findings),
@@ -392,6 +420,10 @@ def run_pipeline(
         "total_panels": len(all_panels),
         "photo_panels": len(analyzable_panels),
         "filtered_chart_panels": filtered_out_cnt,
+        "filtered_schematic_panels": filtered_schematic_cnt,
+        "suppressed_zoom_count": suppress_stats.get("zoom_inset", 0),
+        "suppressed_multimodal_count": suppress_stats.get("multimodal", 0),
+        "suppressed_ga_reuse_count": suppress_stats.get("ga_reuse", 0),
         "total_wb_strips": len(all_wb_strips),
         "total_vector_curves": len(all_curves),
         "total_findings": len(findings),
@@ -407,6 +439,7 @@ def run_pipeline(
         "elapsed_sec": elapsed,
         "sensitivity": sensitivity,
         "filter_charts": filter_charts,
+        "filter_smart_fp": filter_smart_fp,
         "cross_doc_compare": effective_cross_doc,
     }
 

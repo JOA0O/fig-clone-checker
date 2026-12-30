@@ -22,6 +22,7 @@ type ToggleKey =
   | 'check_wb_strips'
   | 'check_vector_spectra'
   | 'filter_charts'
+  | 'filter_smart_fp'
   | 'cross_doc_compare'
   | 'recursive';
 
@@ -148,13 +149,16 @@ export const AuditPage: React.FC<AuditPageProps> = ({
   const kpiWb = scopedFindings.filter((f) => f.finding_type === 'WB_SPLICE_OR_RETOUCH').length;
   const kpiSpec = scopedFindings.filter((f) => f.finding_type === 'VECTOR_SPECTRA_CLONE').length;
 
+  const kpiSuppressed =
+    (s?.suppressed_zoom_count ?? 0) + (s?.suppressed_multimodal_count ?? 0) + (s?.suppressed_ga_reuse_count ?? 0);
+
   const kpis = [
     {
       label: lang === 'zh' ? '实拍子图 / WB条带' : 'Photo / WB Strips',
       val: `${kpiPanels} / ${kpiWbStrips}`,
       sub: lang === 'zh'
-        ? `已滤图表 ${kpiFilteredCharts} · 矢量曲线 ${kpiCurves}`
-        : `${kpiFilteredCharts} charts skipped · ${kpiCurves} curves`,
+        ? `滤图表/示意图 ${kpiFilteredCharts} · 豁免 ${kpiSuppressed} · 曲线 ${kpiCurves}`
+        : `${kpiFilteredCharts} charts/GA · ${kpiSuppressed} exempt · ${kpiCurves} curves`,
       cls: 'text-[#0F2942] dark:text-sky-300',
       ft: 'ALL',
     },
@@ -230,7 +234,8 @@ export const AuditPage: React.FC<AuditPageProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  ['filter_charts', lang === 'zh' ? '屏蔽图表/角标' : 'Filter Charts/Tags'],
+                  ['filter_charts', lang === 'zh' ? '屏蔽图表/示意图/GA' : 'Skip Charts/Schematics/GA'],
+                  ['filter_smart_fp', lang === 'zh' ? '豁免放大框/多通道' : 'Skip Zoom/Multi-Modal'],
                   ['check_wb_strips', lang === 'zh' ? 'WB窄条带查重' : 'WB Strip NCC'],
                   ['auto_split', lang === 'zh' ? '自动拆分子图' : 'Auto-Split'],
                   ['check_intra_copymove', lang === 'zh' ? '图内Copy-Move' : 'Copy-Move'],

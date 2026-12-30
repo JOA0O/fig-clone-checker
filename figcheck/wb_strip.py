@@ -78,38 +78,48 @@ def _find_1d_segments(gutter_mask: np.ndarray, min_gutter: int, min_seg: int) ->
 
 
 def _trim_strip_frame(img_bgr: np.ndarray) -> tuple[tuple[int, int, int, int], np.ndarray]:
-    """Trim outer pure-white margins & 1-3px solid black rectangular box frames around a WB strip."""
+    """Trim outer pure-white margins and thick solid black rectangular box frames around light-film WB strips."""
     h, w = img_bgr.shape[:2]
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
-
-    r_w = np.mean(gray > 244, axis=1)
-    c_w = np.mean(gray > 244, axis=0)
-    y0, y1 = 0, h
-    x0, x1 = 0, w
-    while y0 < y1 - 12 and r_w[y0] > 0.85:
+    y0, y1, x0, x1 = 0, h, 0, w
+    while y0 < y1 - 12 and float(np.mean(gray[y0, x0:x1] > 242)) > 0.85:
         y0 += 1
-    while y1 > y0 + 12 and r_w[y1 - 1] > 0.85:
+    while y1 > y0 + 12 and float(np.mean(gray[y1 - 1, x0:x1] > 242)) > 0.85:
         y1 -= 1
-    while x0 < x1 - 40 and c_w[x0] > 0.85:
+    while x0 < x1 - 40 and float(np.mean(gray[y0:y1, x0] > 242)) > 0.85:
         x0 += 1
-    while x1 > x0 + 40 and c_w[x1 - 1] > 0.85:
+    while x1 > x0 + 40 and float(np.mean(gray[y0:y1, x1 - 1] > 242)) > 0.85:
         x1 -= 1
 
-    # Trim thin 1-3px dark border lines framing light-gray WB boxes
-    sub_g = gray[y0:y1, x0:x1]
-    sh, sw = sub_g.shape[:2]
-    if sh >= 18 and sw >= 80 and float(np.median(sub_g)) > 95.0:
+    # Lookahead box-frame jump on light-film WBs (skips 1-2px anti-aliased gray halo outside thick black borders)
+    sub = gray[y0:y1, x0:x1]
+    sh, sw = sub.shape[:2]
+    if sh >= 18 and sw >= 90 and float(np.median(sub[:, sw // 3 : 2 * sw // 3])) > 95.0:
+        main_x0 = int(sw * 0.28)
+        max_yt = min(sh // 3, max(7, int(sh * 0.24)))
+        top_d = [dy for dy in range(max_yt) if float(np.mean(sub[dy, main_x0:] < 105)) > 0.75]
+        bot_d = [dy for dy in range(max_yt) if float(np.mean(sub[sh - 1 - dy, main_x0:] < 105)) > 0.75]
+        if top_d:
+            y0 += top_d[-1] + 2
+        if bot_d:
+            y1 -= bot_d[-1] + 2
+        left_d = [dx for dx in range(int(sw * 0.30)) if float(np.mean(sub[:, dx] < 105)) > 0.75]
+        right_d = [dx for dx in range(int(sw * 0.14)) if float(np.mean(sub[:, sw - 1 - dx] < 105)) > 0.75]
+        if left_d and (sw - (left_d[-1] + 2)) >= 110:
+            x0 += left_d[-1] + 2
+        if right_d and ((x1 - x0) - (right_d[-1] + 2)) >= 110:
+            x1 -= right_d[-1] + 2
         for _ in range(3):
-            if (y1 - y0) > 15 and float(np.mean(gray[y0, x0:x1] < 65)) > 0.80:
+            if (y1 - y0) > 15 and float(np.mean(gray[y0, x0:x1] > 240)) > 0.82:
                 y0 += 1
-            if (y1 - y0) > 15 and float(np.mean(gray[y1 - 1, x0:x1] < 65)) > 0.80:
+            if (y1 - y0) > 15 and float(np.mean(gray[y1 - 1, x0:x1] > 240)) > 0.82:
                 y1 -= 1
-            if (x1 - x0) > 70 and float(np.mean(gray[y0:y1, x0] < 65)) > 0.80:
+            if (x1 - x0) > 80 and float(np.mean(gray[y0:y1, x0] > 240)) > 0.82:
                 x0 += 1
-            if (x1 - x0) > 70 and float(np.mean(gray[y0:y1, x1 - 1] < 65)) > 0.80:
+            if (x1 - x0) > 80 and float(np.mean(gray[y0:y1, x1 - 1] > 240)) > 0.82:
                 x1 -= 1
 
-    return (x0, y0, x1 - x0, y1 - y0), img_bgr[y0:y1, x0:x1]
+    return (x0, y0, max(1, x1 - x0), max(1, y1 - y0)), img_bgr[y0:y1, x0:x1]
 
 
 def _validate_wb_strip(img_bgr: np.ndarray) -> tuple[bool, str, np.ndarray]:

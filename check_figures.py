@@ -33,7 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-wb", action="store_true", help="Skip Western-Blot splice & flat-patch retouching scan")
     p.add_argument("--no-wb-strips", action="store_true", help="Skip P0 narrow WB/RT-PCR strip dense NCC matching")
     p.add_argument("--no-spectra", action="store_true", help="Skip PDF vector spectra clone detection")
-    p.add_argument("--include-charts", action="store_true", help="Do not filter out chart/text/legend panels during keypoint matching")
+    p.add_argument("--include-charts", action="store_true", help="Do not filter out chart/text/schematic/GA panels during keypoint matching")
+    p.add_argument("--no-smart-fp", action="store_true", help="Disable smart exemptions for zoom-in callout insets, GA reuse & SEM/EDS/fluoro multi-modal grids")
     p.add_argument("--cross-doc", action="store_true", help="Also compare panels across different PDF/DOCX manuscripts")
     p.add_argument("--sensitivity", choices=["relaxed", "standard", "strict"], default="standard")
     p.add_argument("--json-only", action="store_true", help="Export JSON only (skip Excel & Word reports)")
@@ -93,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         check_wb_strips=not args.no_wb_strips,
         check_vector_spectra=not args.no_spectra,
         filter_charts=not args.include_charts,
+        filter_smart_fp=not args.no_smart_fp,
         cross_doc_compare=args.cross_doc,
         evidence_dir=ev_dir,
         progress_cb=lambda m: print(f"[Audit] {m}"),

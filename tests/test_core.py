@@ -362,6 +362,75 @@ class TestFigCloneCore(unittest.TestCase):
         assert m_small is not None
         self.assertEqual(m_small["verdict"], "HIGH_CLONE")
 
+    def test_v13_zoom_inset_schematic_ga_eds_and_thick_wb(self) -> None:
+        from figcheck.extractor import classify_panel_kind
+        from figcheck.wb_strip import detect_wb_strip_clones, extract_wb_strips_from_figure
+
+        # 1. Legitimate Overview + Drawn Black ROI Callout Box + 2.3x Zoom Inset below -> MUST NOT match
+        ov = make_bio_texture(601, (320, 320))
+        x0, y0, x1, y1 = 90, 90, 230, 230
+        zoom_im = cv2.resize(ov[y0:y1, x0:x1], (320, 320), interpolation=cv2.INTER_CUBIC)
+        ov_boxed = ov.copy()
+        cv2.rectangle(ov_boxed, (x0, y0), (x1, y1), (10, 10, 10), 3)
+        p_ov = ExtractedPanel("P1_Fig1_S1", "ZoomDoc", "", 1, "P1_Fig1", 1, 320, 320, ov_boxed, "microscopy_like", (20, 20, 320, 320))
+        p_zm = ExtractedPanel("P1_Fig1_S2", "ZoomDoc", "", 1, "P1_Fig1", 2, 320, 320, zoom_im, "microscopy_like", (20, 360, 320, 320))
+        self.assertIsNone(match_panel_pair(extract_panel_features(p_ov), extract_panel_features(p_zm)))
+
+        # 2. Pastel-gradient BioRender-style mechanism schematic with repeated vector icons -> classified schematic_or_ga (0 CopyMove)
+        h, w = 360, 560
+        grad_x = np.linspace(0.0, 1.0, w, dtype=np.float32)[None, :]
+        bg_b = np.repeat(235.0 - 55.0 * grad_x, h, axis=0)
+        bg_g = np.repeat(215.0 - 15.0 * grad_x, h, axis=0)
+        bg_r = np.repeat(190.0 + 55.0 * grad_x, h, axis=0)
+        sch = np.stack([bg_b, bg_g, bg_r], axis=2).astype(np.uint8)
+        for cx in (150, 390):
+            cv2.circle(sch, (cx, 180), 55, (140, 185, 235), -1, cv2.LINE_AA)
+            cv2.circle(sch, (cx, 180), 55, (60, 80, 110), 2, cv2.LINE_AA)
+            cv2.ellipse(sch, (cx - 12, 175), (18, 10), 25, 0, 360, (90, 120, 220), -1, cv2.LINE_AA)
+            cv2.ellipse(sch, (cx + 15, 190), (14, 9), -30, 0, 360, (180, 95, 110), -1, cv2.LINE_AA)
+        self.assertIn(classify_panel_kind(sch), ("schematic_or_ga", "chart_or_text"))
+
+        # 3. 2-page PDF: Page-1 Graphical Abstract (beside Abstract) repeated as Page-2 Figure 1 Schematic -> 0 alerts
+        with tempfile.TemporaryDirectory() as td:
+            pdf_p = Path(td) / "ga_repeat.pdf"
+            pd = pymupdf.open()
+            pg1 = pd.new_page(width=595, height=842)
+            pg1.insert_text((50, 120), "Abstract\nThis study develops a hydrogel microsphere for bone regeneration.", fontsize=11)
+            _, enc_sch = cv2.imencode(".png", sch)
+            pg1.insert_image(pymupdf.Rect(310, 100, 540, 250), stream=enc_sch.tobytes())
+
+            pg2 = pd.new_page(width=595, height=842)
+            pg2.insert_image(pymupdf.Rect(80, 80, 515, 360), stream=enc_sch.tobytes())
+            pg2.insert_text((80, 385), "Figure 1 Schematic diagram. (A) Illustration of hydrogel fabrication.", fontsize=10)
+            pd.save(pdf_p)
+            pd.close()
+
+            doc_ga = extract_figures_from_file(pdf_p)
+            res_ga = run_pipeline([doc_ga], sensitivity="standard")
+            self.assertEqual(res_ga["summary"]["total_findings"], 0)
+
+        # 4. Thick-black-framed (7px) independent WB strips -> MUST NOT false-match on their frames
+        def _make_framed_wb(seed: int) -> np.ndarray:
+            rng = np.random.default_rng(seed)
+            inner = np.full((42, 340), 218.0, dtype=np.float32) + rng.normal(0, 4.0, (42, 340)).astype(np.float32)
+            yy, xx = np.mgrid[0:42, 0:340].astype(np.float32)
+            for lane in range(5):
+                cx = 34 + lane * 68 + float(rng.uniform(-5, 5))
+                cy = 21 + float(rng.uniform(-3, 3))
+                amp = float(rng.uniform(75, 165))
+                inner -= amp * np.exp(-(((xx - cx) ** 2) / (2 * 13.0 ** 2) + ((yy - cy) ** 2) / (2 * 5.0 ** 2)))
+            g = np.clip(inner, 0, 255).astype(np.uint8)
+            framed = cv2.copyMakeBorder(g, 7, 7, 7, 7, cv2.BORDER_CONSTANT, value=5)
+            return cv2.cvtColor(framed, cv2.COLOR_GRAY2BGR)
+
+        wb_stack = np.full((220, 420, 3), 255, dtype=np.uint8)
+        wb_stack[14:70, 30:384] = _make_framed_wb(610)
+        wb_stack[82:138, 30:384] = _make_framed_wb(611)
+        wb_stack[150:206, 30:384] = _make_framed_wb(612)
+        strips = extract_wb_strips_from_figure(wb_stack, doc_id="FramedWB", source_path="fwb.png", page=1, parent_figure="P1_Fig1")
+        self.assertEqual(len(strips), 3)
+        self.assertEqual(len(detect_wb_strip_clones(strips, sensitivity="standard")), 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

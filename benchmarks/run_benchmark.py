@@ -1,31 +1,16 @@
 #!/usr/bin/env python3
-"""FigClone-Bench-22 — Public, 100% offline, copyright-free 22-case image & spectra forensics benchmark.
+"""FigClone-Bench-26 — Public, 100% offline, copyright-free 26-case image & spectra forensics benchmark.
 
 Inspired by `phillipecardenuto/rsiil` synthetic compound-figure benchmarking:
-  - 7 Authentic Negative Controls (MUST return NORMAL -> 0.0% FPR):
-      F01: 4 independent microscopy panels with identical 100 um scale bars & a/b/c/d tags
-      F02: 3 independent multi-channel fluorescence panels
-      F03: Authentic noisy grayscale Western Blot (6 lanes, no splice, no flat patch)
-      F04: Authentic compound 4-panel PDF figure (split & verified clean)
-      F05: Authentic multi-curve XRD/FTIR vector PDF (4 distinct materials + axes/frame)
-      F06: 2 visually similar dense brightfield cell fields (tests MAGSAC++ geometric gate)
-      F19: 3 independent stacked narrow Western Blot strips (clean multi-target gel)
+  - 11 Authentic Negative Controls (MUST return NORMAL -> 0.0% FPR):
+      F01..F06, F19: Core microscopy, fluorescence, WB, compound PDF, XRD, similar cells, narrow WBs
+      F23: Overview histology with drawn ROI callout box + 2.3x magnified inset directly below
+      F24: Pastel-gradient mechanism schematic containing repeated vector icons (0 Copy-Move FP)
+      F25: 2-page PDF with Page-1 Graphical Abstract repeated as Page-2 Figure 1 Schematic
+      F26: Same-FOV SEM + EDS elemental maps (Merge, C, O) + thick-black-framed WB stack
   - 15 True-Positive Forgery Scenarios (MUST be caught):
-      F07: Exact duplicate reuse
-      F08: Arbitrary-angle (37°) rotated panel reuse
-      F09: Horizontal mirror flip (Mirror-H)
-      F10: Vertical mirror flip (Mirror-V)
-      F11: Local 65% crop + 1.3x rescale + shift reuse
-      F12: Fluorescence green -> red channel swap + brightness shift
-      F13: Intra-panel translated Copy-Move forgery
-      F14: Intra-panel rotated (28°) Copy-Move forgery
-      F15: Western Blot hard vertical lane splice seam + erased flat background patch
-      F16: PDF vector XRD spectrum vertical-shift clone (re-colored)
-      F17: PDF vector FTIR spectrum linear-rescale (1.3x) + shift clone
-      F18: End-to-End 2-page PDF manuscript (clean Fig 1 + tampered Fig 2 + shifted XRD vector)
-      F20: P0 narrow Western Blot strip horizontal-flip clone across compound panels
-      F21: P0 dark-background RT-PCR agarose gel 180° rotated clone
-      F22: P1 small (<220 px) dim-fluorescence panels separated by a 1px gutter
+      F07..F18, F20..F22: Exact, rotated, flipped, unmarked crop+rescale, color-swap, Copy-Move,
+                          WB splice, XRD/FTIR vector clones, narrow WB/RT-PCR, small dim fluoro
 """
 
 from __future__ import annotations
@@ -433,6 +418,100 @@ def _build_cases(tdir: Path) -> list[dict[str, Any]]:
         "doc": extract_figures_from_file(p22_png),
     })
 
+    # --- v1.3.0 ANTI-FP NEGATIVE CONTROLS (F23–F26) ---
+    # F23: Authentic Overview (with drawn ROI callout box) + 2.3x magnified inset directly below in same compound figure
+    p23_png = tdir / "F23_auth_zoom_callout.png"
+    ov23 = make_bio_texture(280, (280, 280))
+    zm23 = cv2.resize(ov23[75:195, 80:200], (280, 280), interpolation=cv2.INTER_CUBIC)
+    ov23_box = ov23.copy()
+    cv2.rectangle(ov23_box, (80, 75), (200, 195), (12, 12, 12), 3)
+    c23 = np.full((600, 320, 3), 255, dtype=np.uint8)
+    c23[12:292, 20:300] = ov23_box
+    c23[308:588, 20:300] = zm23
+    cv2.imwrite(str(p23_png), c23)
+    cases.append({
+        "id": "F23_auth_zoom_inset_callout",
+        "category": "Authentic (Zoom-In Callout Inset)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p23_png),
+    })
+
+    # F24: Authentic pastel-gradient mechanism schematic containing repeated vector icons (must NOT trigger Copy-Move!)
+    p24_png = tdir / "F24_auth_pastel_schematic.png"
+    sh24, sw24 = 380, 620
+    gx24 = np.linspace(0.0, 1.0, sw24, dtype=np.float32)[None, :]
+    sch24 = np.stack([
+        np.repeat(236.0 - 52.0 * gx24, sh24, axis=0),
+        np.repeat(216.0 - 16.0 * gx24, sh24, axis=0),
+        np.repeat(188.0 + 58.0 * gx24, sh24, axis=0),
+    ], axis=2).astype(np.uint8)
+    for cx in (160, 440):
+        cv2.circle(sch24, (cx, 190), 58, (145, 190, 238), -1, cv2.LINE_AA)
+        cv2.circle(sch24, (cx, 190), 58, (55, 75, 105), 2, cv2.LINE_AA)
+        cv2.ellipse(sch24, (cx - 14, 182), (18, 11), 25, 0, 360, (85, 125, 225), -1, cv2.LINE_AA)
+        cv2.ellipse(sch24, (cx + 16, 196), (15, 9), -30, 0, 360, (185, 95, 115), -1, cv2.LINE_AA)
+    cv2.imwrite(str(p24_png), sch24)
+    cases.append({
+        "id": "F24_auth_pastel_schematic_icons",
+        "category": "Authentic (Pastel Mechanism Schematic)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p24_png),
+    })
+
+    # F25: Authentic 2-page PDF with Page-1 Graphical Abstract (beside Abstract) repeated as Page-2 Figure 1 Schematic
+    p25_pdf = tdir / "F25_auth_ga_repeat.pdf"
+    pd25 = pymupdf.open()
+    pg25_1 = pd25.new_page(width=595, height=842)
+    pg25_1.insert_text((50, 110), "Abstract\nBioactive microspheres accelerate osteogenesis and angiogenesis.", fontsize=11)
+    _, enc25 = cv2.imencode(".png", sch24)
+    pg25_1.insert_image(pymupdf.Rect(310, 100, 545, 245), stream=enc25.tobytes())
+    pg25_2 = pd25.new_page(width=595, height=842)
+    pg25_2.insert_image(pymupdf.Rect(75, 70, 520, 345), stream=enc25.tobytes())
+    pg25_2.insert_text((75, 370), "Figure 1 Schematic diagram. (A) Fabrication and therapeutic mechanism.", fontsize=10)
+    pd25.save(p25_pdf)
+    pd25.close()
+    cases.append({
+        "id": "F25_auth_ga_cross_page_pdf",
+        "category": "Authentic (Page-1 GA <-> Fig1 Schematic)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p25_pdf),
+    })
+
+    # F26: Authentic Same-FOV SEM + EDS Elemental Mapping (SEM, Merge, C red, O cyan) + thick-black-framed WB stack
+    p26_png = tdir / "F26_auth_sem_eds_wb.png"
+    base_sem_bgr = make_bio_texture(290, (220, 220))
+    sem_g = cv2.cvtColor(base_sem_bgr, cv2.COLOR_BGR2GRAY)
+    sem_panel = cv2.cvtColor(sem_g, cv2.COLOR_GRAY2BGR)
+    eds_c = np.zeros((220, 220, 3), dtype=np.uint8)
+    eds_c[:, :, 2] = sem_g  # pure red C map
+    eds_o = np.zeros((220, 220, 3), dtype=np.uint8)
+    eds_o[:, :, 0] = sem_g  # pure cyan O map
+    eds_o[:, :, 1] = sem_g
+    eds_merge = np.stack([
+        np.clip(sem_g * 0.5 + 35, 0, 255).astype(np.uint8),
+        np.clip(sem_g * 0.75, 0, 255).astype(np.uint8),
+        np.clip(sem_g * 0.95, 0, 255).astype(np.uint8),
+    ], axis=2)
+
+    def _framed_wb(seed: int) -> np.ndarray:
+        raw = cv2.cvtColor(_make_narrow_wb(seed, dark_bg=False), cv2.COLOR_BGR2GRAY)
+        return cv2.cvtColor(cv2.copyMakeBorder(raw, 7, 7, 7, 7, cv2.BORDER_CONSTANT, value=6), cv2.COLOR_GRAY2BGR)
+
+    c26 = np.full((660, 500, 3), 255, dtype=np.uint8)
+    c26[14:234, 20:240] = eds_merge
+    c26[14:234, 260:480] = eds_c
+    c26[248:468, 20:240] = sem_panel
+    c26[248:468, 260:480] = eds_o
+    c26[492:542, 50:444] = _framed_wb(291)
+    c26[554:604, 50:444] = _framed_wb(292)
+    cv2.imwrite(str(p26_png), c26)
+    cases.append({
+        "id": "F26_auth_sem_eds_and_framed_wb",
+        "category": "Authentic (SEM+EDS + Thick-Framed WBs)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p26_png),
+    })
+
     return cases
 
 
@@ -481,7 +560,7 @@ def main() -> int:
     elapsed = round(time.time() - t0, 2)
 
     report = {
-        "benchmark": "FigClone-Bench-22",
+        "benchmark": "FigClone-Bench-26",
         "total_cases": total,
         "exact_passed": passed,
         "accuracy": round(passed / total, 4),
@@ -494,7 +573,7 @@ def main() -> int:
     out_json = Path(__file__).resolve().parent / "benchmark_results.json"
     out_json.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"\n=== FigClone-Bench-22 ({elapsed:.2f}s) ===")
+    print(f"\n=== FigClone-Bench-26 ({elapsed:.2f}s) ===")
     for r in rows_out:
         mark = "PASS" if r["passed"] else "FAIL"
         print(

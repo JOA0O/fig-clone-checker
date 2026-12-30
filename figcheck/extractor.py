@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 from typing import Any
 import zipfile
 
@@ -41,8 +42,12 @@ class ExtractedPanel:
     width: int
     height: int
     image_bgr: np.ndarray
-    panel_kind: str = "microscopy_like"  # "microscopy_like", "western_blot_like", "chart_or_text"
+    panel_kind: str = "microscopy_like"  # "microscopy_like", "western_blot_like", "schematic_or_ga", "chart_or_text"
     bbox_in_parent: tuple[int, int, int, int] = (0, 0, 0, 0)  # x, y, w, h
+    parent_size: tuple[int, int] = (0, 0)  # (parent_w, parent_h)
+    is_graphical_abstract: bool = False
+    is_captioned_schematic: bool = False
+    figure_caption: str = ""
 
     def to_meta(self) -> dict[str, Any]:
         return {
@@ -56,6 +61,10 @@ class ExtractedPanel:
             "height": self.height,
             "panel_kind": self.panel_kind,
             "bbox_in_parent": list(self.bbox_in_parent),
+            "parent_size": list(self.parent_size),
+            "is_graphical_abstract": self.is_graphical_abstract,
+            "is_captioned_schematic": self.is_captioned_schematic,
+            "figure_caption": self.figure_caption[:240],
         }
 
 
@@ -278,8 +287,71 @@ def _is_periodic_hatch_or_grid(gray: np.ndarray) -> bool:
     return False
 
 
+def is_digital_schematic_or_illustration(
+    img_bgr: np.ndarray,
+    st: dict[str, float] | None = None,
+) -> bool:
+    """Detect computer-generated biomedical schematics, pastel-gradient Graphical Abstracts
+    (BioRender / Illustrator / PPT), vector clip-art flow diagrams, and CAD/FEA contour plots
+    via zero-sensor-noise (3x3 median residual) + 2nd-order planar Laplacian smoothness.
+
+    Strictly guards dark-background fluorescence images and white-slide H&E histology panels.
+    """
+    h, w = img_bgr.shape[:2]
+    if min(h, w) < 36:
+        return False
+    if st is None:
+        st = compute_region_photo_stats(img_bgr)
+
+    # Protect dark-background fluorescence / dark RT-PCR gels completely
+    if st["pure_black_frac"] >= 0.16 or st["dark_bw_frac"] >= 0.24:
+        return False
+    # Never classify grayscale/low-saturation microscopy, wound-healing, EM, or WB panels via smoothness alone
+    if st["mean_sat"] < 18.0:
+        return False
+
+    if max(h, w) > 720:
+        sc = 720.0 / float(max(h, w))
+        work = cv2.resize(img_bgr, (max(24, int(w * sc)), max(24, int(h * sc))), interpolation=cv2.INTER_AREA)
+    else:
+        work = img_bgr
+
+    b, g, r = work[:, :, 0], work[:, :, 1], work[:, :, 2]
+    min_ch = np.minimum(np.minimum(b, g), r)
+    max_ch = np.maximum(np.maximum(b, g), r)
+    fg = (min_ch < 244) & (max_ch > 40)
+    if int(np.sum(fg)) < 200:
+        return False
+
+    med3 = cv2.medianBlur(work, 3)
+    med_diff = np.max(np.abs(work.astype(np.int16) - med3.astype(np.int16)), axis=2)
+    med0_fg = float(np.mean(med_diff[fg] == 0))
+    med1_fg = float(np.mean(med_diff[fg] <= 1))
+
+    gray_f = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    lap_abs = np.abs(cv2.Laplacian(gray_f, cv2.CV_32F, ksize=3))
+    lap15_fg = float(np.mean(lap_abs[fg] <= 1.5))
+
+    # S1: Pastel-gradient / colored-background schematics, GAs & FEA color contour plots
+    if st["mean_sat"] >= 20.0 and st["flat_nonbg_frac"] >= 0.42 and lap15_fg >= 0.33 and med0_fg >= 0.56:
+        return True
+
+    # S2: White-background BioRender / Illustrator cut-out clip-art & workflow diagrams
+    # (Real white-slide H&E histology has flat_nonbg_frac < 0.03 and lap15_fg < 0.12)
+    if (
+        st["pure_white_frac"] >= 0.14
+        and st["mean_sat"] >= 22.0
+        and st["flat_nonbg_frac"] >= 0.15
+        and lap15_fg >= 0.20
+        and med1_fg >= 0.50
+    ):
+        return True
+
+    return False
+
+
 def classify_panel_kind(img_bgr: np.ndarray) -> str:
-    """Classify panel into 'microscopy_like', 'western_blot_like', or 'chart_or_text'."""
+    """Classify panel into 'microscopy_like', 'western_blot_like', 'schematic_or_ga', or 'chart_or_text'."""
     h, w = img_bgr.shape[:2]
     st = compute_region_photo_stats(img_bgr)
 
@@ -344,6 +416,10 @@ def classify_panel_kind(img_bgr: np.ndarray) -> str:
         # SEM micrographs have very harsh metallic edge texture (mean_grad > 35), whereas WB gels are smooth
         if mean_grad < 32.0:
             return "western_blot_like"
+
+    # 3. Computer-generated biomedical schematics, pastel-gradient Graphical Abstracts & CAD/FEA plots
+    if is_digital_schematic_or_illustration(img_bgr, st):
+        return "schematic_or_ga"
 
     return "microscopy_like"
 
@@ -748,6 +824,99 @@ def _extract_pdf_vector_curves(page: Any, doc_id: str, page_num: int) -> list[Ve
     return curves
 
 
+_CAPTION_START_RE = re.compile(r"^(?:fig(?:ure|\.)?\s*\d+|scheme\s*\d+|graphical\s+abstract)\b", re.IGNORECASE)
+_GA_LABEL_RE = re.compile(r"\b(?:graphical\s+abstract|toc\s+graphic|table\s+of\s+contents\s+graphic)\b", re.IGNORECASE)
+_SCHEMATIC_LEAD_RE = re.compile(
+    r"^(?:scheme\s*\d+|fig(?:ure|\.)?\s*\d+\s*[\.:,-]?\s*(?:a\s+|the\s+)?"
+    r"(?:schematic\b|mechanism\b|conceptual\b|workflow\b|flowchart\b|illustration\s+of\b|"
+    r"overview\s+of\b|finite\s+element\s+model\b|mechanical\s+simulation\b|computational\s+simulation\b))",
+    re.IGNORECASE,
+)
+_WETLAB_CAPTION_RE = re.compile(
+    r"\b(?:staining|microscop|blot|tem|sem|fluorescen|histolog|h&e|immunohistochem|agar|colony)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_pdf_figure_context(
+    page: Any,
+    page_num: int,
+    xref: int,
+    blocks: list[Any],
+    page_has_abstract: bool,
+    page1_had_abstract: bool,
+) -> dict[str, Any]:
+    """Infer Graphical Abstract placement and whole-figure schematic caption semantics from PDF layout."""
+    ctx: dict[str, Any] = {
+        "is_graphical_abstract": False,
+        "is_captioned_schematic": False,
+        "figure_caption": "",
+    }
+    try:
+        rects = page.get_image_rects(xref) or []
+    except Exception:
+        return ctx
+    if not rects:
+        return ctx
+    r = rects[0]
+    if r.width < 40 or r.height < 30:
+        return ctx
+
+    page_area = max(1.0, float(page.rect.width * page.rect.height))
+    img_area = float(r.width * r.height)
+
+    best_cap = ""
+    best_dist = 1e9
+    near_ga_label = False
+
+    for b in blocks:
+        if len(b) < 5:
+            continue
+        bx0, by0, bx1, by1 = float(b[0]), float(b[1]), float(b[2]), float(b[3])
+        txt = " ".join(str(b[4]).split())
+        if not txt:
+            continue
+        h_overlap = min(bx1, float(r.x1)) - max(bx0, float(r.x0))
+        v_gap_below = by0 - float(r.y1)
+        v_gap_above = float(r.y0) - by1
+
+        if _GA_LABEL_RE.search(txt):
+            if (-25 <= v_gap_below <= 100 or -25 <= v_gap_above <= 100) and h_overlap >= -120:
+                near_ga_label = True
+
+        if _CAPTION_START_RE.match(txt):
+            if h_overlap >= -40:
+                if -12 <= v_gap_below <= 110 and abs(v_gap_below) < best_dist:
+                    best_dist = abs(v_gap_below)
+                    best_cap = txt
+                elif -12 <= v_gap_above <= 70 and abs(v_gap_above) + 15 < best_dist:
+                    best_dist = abs(v_gap_above) + 15
+                    best_cap = txt
+
+    ctx["figure_caption"] = best_cap
+
+    # 1. Graphical Abstract detection (explicit label OR Page-1/Page-2 Abstract-adjacent uncaptioned figure)
+    if near_ga_label or best_cap.lower().startswith("graphical abstract"):
+        ctx["is_graphical_abstract"] = True
+    elif (
+        (page_num == 1 or (page_num == 2 and not page1_had_abstract))
+        and page_has_abstract
+        and not best_cap
+        and img_area < 0.55 * page_area
+    ):
+        ctx["is_graphical_abstract"] = True
+
+    # 2. Whole-figure schematic caption detection (checks lead title clause BEFORE first '(A)' sub-panel!)
+    if best_cap:
+        lead_clause = re.split(r"\(\s*[A-Za-z1-9]\s*\)", best_cap, maxsplit=1)[0].strip()
+        if _SCHEMATIC_LEAD_RE.match(lead_clause) or best_cap.lower().startswith("scheme "):
+            ctx["is_captioned_schematic"] = True
+        elif "biorender" in best_cap.lower() and not _WETLAB_CAPTION_RE.search(best_cap):
+            ctx["is_captioned_schematic"] = True
+
+    return ctx
+
+
 def extract_figures_from_file(
     path: Path | str,
     *,
@@ -770,6 +939,7 @@ def extract_figures_from_file(
         pdf = pymupdf.open(str(p))
         seen_xrefs: set[int] = set()
         fig_counter = 0
+        page1_had_abstract = False
         try:
             for pno in range(len(pdf)):
                 page = pdf[pno]
@@ -779,6 +949,13 @@ def extract_figures_from_file(
                     result.vector_curves.extend(_extract_pdf_vector_curves(page, doc_id, page_num))
 
                 img_list = page.get_images(full=True) or []
+                blocks = page.get_text("blocks") or [] if img_list or page_num == 1 else []
+                page_has_abs = any(
+                    len(b) >= 5 and re.search(r"\babstract\b", str(b[4]), re.IGNORECASE) for b in blocks
+                )
+                if page_num == 1:
+                    page1_had_abstract = page_has_abs
+
                 for img_info in img_list:
                     xref = int(img_info[0])
                     if xref in seen_xrefs:
@@ -805,9 +982,16 @@ def extract_figures_from_file(
                     result.raw_image_count += 1
                     fig_counter += 1
                     parent_name = f"P{page_num}_Fig{fig_counter}"
+                    fig_ctx = _extract_pdf_figure_context(
+                        page, page_num, xref, blocks, page_has_abs, page1_had_abstract
+                    )
+                    is_ga = bool(fig_ctx["is_graphical_abstract"])
+                    is_cap_sch = bool(fig_ctx["is_captioned_schematic"])
+                    fig_caption = str(fig_ctx["figure_caption"])
 
                     # P0: Always extract narrow WB / RT-PCR gel strips before standard min_dim filters them out!
-                    if extract_wb_strips:
+                    # (Skip WB strip extraction on Page-1 Graphical Abstracts only)
+                    if extract_wb_strips and not is_ga:
                         result.wb_strips.extend(
                             extract_wb_strips_from_figure(
                                 bgr, doc_id=doc_id, source_path=str(p), page=page_num, parent_figure=parent_name
@@ -821,6 +1005,16 @@ def extract_figures_from_file(
                         if is_synthetic_watermark_or_icon(sub_img):
                             continue
                         pid = f"{parent_name}_S{si}" if len(sub_panels) > 1 else parent_name
+                        if is_ga:
+                            p_kind = "schematic_or_ga"
+                        elif is_cap_sch:
+                            sub_st = compute_region_photo_stats(sub_img)
+                            if sub_st["flat_nonbg_frac"] >= 0.16 or sub_st["pure_white_frac"] >= 0.18:
+                                p_kind = "schematic_or_ga"
+                            else:
+                                p_kind = classify_panel_kind(sub_img)
+                        else:
+                            p_kind = classify_panel_kind(sub_img)
                         result.panels.append(
                             ExtractedPanel(
                                 panel_id=pid,
@@ -832,8 +1026,12 @@ def extract_figures_from_file(
                                 width=sub_img.shape[1],
                                 height=sub_img.shape[0],
                                 image_bgr=sub_img,
-                                panel_kind=classify_panel_kind(sub_img),
+                                panel_kind=p_kind,
                                 bbox_in_parent=bbox,
+                                parent_size=(w, h),
+                                is_graphical_abstract=is_ga,
+                                is_captioned_schematic=is_cap_sch,
+                                figure_caption=fig_caption,
                             )
                         )
         finally:
@@ -884,6 +1082,7 @@ def extract_figures_from_file(
                             image_bgr=sub_img,
                             panel_kind=classify_panel_kind(sub_img),
                             bbox_in_parent=bbox,
+                            parent_size=(w, h),
                         )
                     )
         return result
@@ -917,6 +1116,7 @@ def extract_figures_from_file(
                     image_bgr=sub_img,
                     panel_kind=classify_panel_kind(sub_img),
                     bbox_in_parent=bbox,
+                    parent_size=(w, h),
                 )
             )
         return result

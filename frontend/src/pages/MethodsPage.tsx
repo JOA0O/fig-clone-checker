@@ -5,18 +5,18 @@ import type { Lang } from '../types/audit';
 export const MethodsPage: React.FC<{ lang: Lang }> = ({ lang }) => {
   const cards = [
     {
-      tZh: '1. 无损抽图 + 细缝/明暗切分 + 图表/角标抗误报屏蔽',
-      tEn: '1. Lossless Extraction, Fine-Seam Splitting & Chart/Label Anti-FP Guard',
-      ref: 'PyMuPDF · 1px Gutter & Dark/Bright Modality Splitter · Scale-Bar Mask',
-      dZh: '直接提取 PDF 底层高清原图，支持白/黑缝、1px 细缝及 0px 暗荧光/明场模态交界切分；自动剔除柱状图、图例、斜线填充条、热图表格与 RETRACTED 水印，匹配前屏蔽四角字母标号与 100 μm 比例尺。',
-      dEn: 'Extracts lossless embedded PDF figures, splits panels across wide gutters, 1px seams, and 0px dark-fluorescence/brightfield boundaries, rejects charts/legends/heatmaps/watermarks, and masks corner tags & scale bars.',
+      tZh: '1. 无损抽图 + 细缝/明暗切分 + 图表/示意图/GA 抗误报屏蔽',
+      tEn: '1. Lossless Extraction, Fine-Seam Splitting & Chart/Schematic/GA Guard',
+      ref: 'PyMuPDF Layout/Caption · Zero-Noise Gradient Schematic Classifier · Scale-Bar Mask',
+      dZh: '直接提取 PDF 底层高清原图，自动识别首页图文摘要（GA）与机理示意图图注，并结合 3×3 中值零噪点残差与二阶拉普拉斯光滑度精准屏蔽渐变底色 BioRender 示意图、CAD 仿真图、柱状图与角标，彻底消除示意图元素与隔页重放误报。',
+      dEn: 'Extracts lossless embedded PDF figures, recognizes Page-1 Graphical Abstracts & schematic captions, and uses zero-sensor-noise + 2nd-order Laplacian smoothness to filter pastel-gradient BioRender schematics, CAD plots, charts, and scale bars.',
     },
     {
-      tZh: '2. 跨子图复用（RootSIFT + MAGSAC++ + P1 小图/弱荧光 2x 增强）',
-      tEn: '2. Cross-Panel Reuse (RootSIFT + MAGSAC++ + P1 Small-Panel 2x Boost)',
-      ref: 'researchintegrity/copy-move-detection-keypoint · OpenCV USAC_MAGSAC',
-      dZh: 'Hellinger 核 RootSIFT + 最大通道荧光投影覆盖 0–360° 任意旋转、水平/垂直镜像、裁剪缩放与绿↔红换伪彩；对 <220 px 小图与暗荧光自动 2× 上采样与低对比度敏感提取，同时自动排除合法的单通道 vs Merge 荧光叠合。',
-      dEn: 'O(2)-complete RootSIFT + max-channel fluorescence projection catches rotation, flips, crops, and color swaps; auto-2x cubic upsampling recovers <220 px & dim fluorescence panels while filtering legitimate Single-Channel vs. Merge overlaps.',
+      tZh: '2. 跨子图复用 + 高低倍放大框与 SEM/EDS/多通道同视野豁免',
+      tEn: '2. Cross-Panel Reuse + Zoom-Inset & SEM/EDS/Multi-Modal Exemption',
+      ref: 'RootSIFT + USAC_MAGSAC · ROI Callout Box Detector · Multi-Modal Grid Filter',
+      dZh: 'Hellinger 核 RootSIFT + 最大通道荧光投影覆盖 0–360° 任意旋转、镜像、无框裁剪缩放与绿↔红换伪彩；同时通过低倍图 ROI 实/虚线选框检测与同列倍率层级自动豁免合法局部放大图，并智能区分 SEM+EDS 元素面扫及荧光单通道/Merge 叠合。',
+      dEn: 'O(2)-complete RootSIFT + MAGSAC++ catches rotation, flips, unmarked crops, and color swaps, while detecting drawn ROI callout boxes / magnification columns and SEM+EDS / fluorescence multi-channel grids to eliminate legitimate-figure FPs.',
     },
     {
       tZh: '3. P0 WB / RT-PCR 窄条带密集 2D + 高频轮廓 NCC 引擎',
@@ -55,17 +55,17 @@ export const MethodsPage: React.FC<{ lang: Lang }> = ({ lang }) => {
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[#0F2942] dark:text-sky-400" />
-              {lang === 'zh' ? '六大纯 CPU 取证引擎与抗误报机制（v1.2.0）' : 'Six Pure-CPU Forensic Engines & Anti-FP Guards (v1.2.0)'}
+              {lang === 'zh' ? '六大纯 CPU 取证引擎与抗误报机制（v1.3.0）' : 'Six Pure-CPU Forensic Engines & Anti-FP Guards (v1.3.0)'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {lang === 'zh'
-                ? '参照 rsiil 合成基准方法构建 FigClone-Bench-22（7 组阴性对照 + 15 组典型造假，含 P0 WB/RT-PCR 窄条带与 P1 小图细缝），100% 离线实测 22/22（正常图误报率 0.0%）。'
-                : 'Validated on FigClone-Bench-22 (7 authentic controls + 15 forgery modes including P0 narrow WB/RT-PCR strips & P1 small-panel 1px seams): 22/22 (100.0% accuracy, 0.0% authentic FPR).'}
+                ? '参照 rsiil 合成基准方法构建 FigClone-Bench-26（11 组高难阴性对照 + 15 组典型造假，含放大选框、渐变示意图/GA、SEM+EDS 与粗框 WB 防误报校验），100% 离线实测 26/26（正常图误报率 0.0%）。'
+                : 'Validated on FigClone-Bench-26 (11 authentic controls + 15 forgery modes including zoom callout insets, pastel schematics/GA, SEM+EDS & thick-framed WBs): 26/26 (100.0% accuracy, 0.0% authentic FPR).'}
             </p>
           </div>
           <span className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Bench-22: 100% (0% FPR)
+            Bench-26: 100% (0% FPR)
           </span>
         </div>
 

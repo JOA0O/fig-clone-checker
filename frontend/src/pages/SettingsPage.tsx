@@ -41,7 +41,8 @@ export const SettingsPage: React.FC<{
           <div className="space-y-2">
             {(
               [
-                ['filter_charts', lang === 'zh' ? '自动过滤柱状图、文字角标、图例与 3D 绘图（防过拟合误报，强烈推荐）' : 'Filter charts, legends, text headers & 3D plots (anti-overfitting, recommended)'],
+                ['filter_charts', lang === 'zh' ? '自动过滤柱状图、文字角标、图例、机理示意图与首页图文摘要（GA）（强烈推荐）' : 'Filter charts, legends, text headers, schematics & Graphical Abstracts (recommended)'],
+                ['filter_smart_fp', lang === 'zh' ? '智能豁免高低倍局部放大框（Zoom Inset）、SEM+EDS 元素面扫及荧光多通道同视野叠合' : 'Smart-exempt zoom-in callout insets, GA reuse & SEM/EDS/fluorescence multi-modal FOVs'],
                 ['check_wb_strips', lang === 'zh' ? '开启 P0 窄条状 WB / RT-PCR 凝胶条带密集 NCC 查重（解决低角点 WB 漏检）' : 'Enable P0 narrow WB / RT-PCR strip dense 2D + detail NCC clone check'],
                 ['auto_split', lang === 'zh' ? '自动沿分隔线拆分多子图复合拼图（含 1px 细缝与明暗模态切分）' : 'Auto-split compound figures (incl. 1px fine seams & fluorescence/brightfield stacks)'],
                 ['check_intra_copymove', lang === 'zh' ? '开启单图内部 Copy-Move 克隆检测' : 'Enable intra-panel Copy-Move cloning check'],

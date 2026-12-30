@@ -1,19 +1,19 @@
-# FigClone-Bench-22 Benchmark Report
+# FigClone-Bench-26 Benchmark Report
 
 [简体中文](BENCHMARK.md) | **English**
 
-**FigClone-Bench-22** is a 100% offline, deterministic, copyright-free synthetic benchmark suite (inspired by `phillipecardenuto/rsiil`) built into `benchmarks/run_benchmark.py`. It evaluates both **recall** across 15 realistic biomedical & materials-science image/spectra forgery modes (including **P0 narrow WB/RT-PCR strips** and **P1 small dim-fluorescence panels with 1 px gutters**) and **specificity** across 7 challenging authentic scientific controls.
+**FigClone-Bench-26** is a 100% offline, deterministic, copyright-free synthetic benchmark suite (inspired by `phillipecardenuto/rsiil`) built into `benchmarks/run_benchmark.py`. It evaluates both **recall** across 15 realistic biomedical & materials-science image/spectra forgery modes (including **P0 narrow WB/RT-PCR strips** and **P1 small dim-fluorescence panels with 1 px gutters**) and **specificity** across 11 challenging authentic scientific controls (including `v1.3.0` zoom-in ROI callout insets, pastel-gradient schematics/GAs, SEM+EDS elemental mapping, and thick-framed WBs).
 
-## Summary Metrics (`v1.2.0`, Pure CPU)
+## Summary Metrics (`v1.3.0`, Pure CPU)
 
 | Metric | Result |
 |---|---|
-| **Benchmark Suite** | `FigClone-Bench-22` (7 Authentic Controls + 15 Forgery Modes) |
-| **Offline Unit Tests (`tests/test_core.py`)** | **7 / 7 passed** |
-| **Overall Exact Accuracy** | **22 / 22 (100.0%)** |
+| **Benchmark Suite** | `FigClone-Bench-26` (11 Authentic Controls + 15 Forgery Modes) |
+| **Offline Unit Tests (`tests/test_core.py`)** | **8 / 8 passed** |
+| **Overall Exact Accuracy** | **26 / 26 (100.0%)** |
 | **Forgery Precision / Recall** | **100.0% / 100.0%** |
-| **Authentic Scientific Figures FPR** | **0.0% (0 / 7)** |
-| **Total Wall-Clock Runtime (CPU)** | **1.45 s** |
+| **Authentic Scientific Figures FPR** | **0.0% (0 / 11)** |
+| **Total Wall-Clock Runtime (CPU)** | **1.89 s** |
 
 ## Case-by-Case Results
 
@@ -26,6 +26,10 @@
 | `F05_auth_xrd_spectra` | Authentic: 4 distinct XRD vector spectra curves + axes/frame | `NORMAL` | `NORMAL` | 0 | PASS | 0.000 s |
 | `F06_auth_similar_texture` | Authentic: 2 visually similar dense brightfield cell textures | `NORMAL` | `NORMAL` | 0 | PASS | 0.063 s |
 | `F19_auth_narrow_wb_stack` | Authentic: 3 independent stacked narrow Western Blot strips | `NORMAL` | `NORMAL` | 0 | PASS | 0.012 s |
+| `F23_auth_zoom_inset_callout` | Authentic (**v1.3**): Low-mag overview with drawn ROI callout box + `2.3×` zoom inset below | `NORMAL` | `NORMAL` | 0 | PASS | 0.055 s |
+| `F24_auth_pastel_schematic_icons` | Authentic (**v1.3**): Pastel-gradient mechanism schematic containing repeated vector icons | `NORMAL` | `NORMAL` | 0 | PASS | 0.008 s |
+| `F25_auth_ga_cross_page_pdf` | Authentic (**v1.3**): 2-page PDF with Page-1 Graphical Abstract repeated as Page-2 Fig 1 Schematic | `NORMAL` | `NORMAL` | 0 | PASS | 0.010 s |
+| `F26_auth_sem_eds_and_framed_wb` | Authentic (**v1.3**): Same-FOV SEM + EDS maps (Merge/C/O) + thick-black-framed WB strips | `NORMAL` | `NORMAL` | 0 | PASS | 0.068 s |
 | `F07_exact_duplicate` | Forgery: Exact cross-panel reuse | `ANOMALY` | `HIGH_CLONE` | Cross-Panel (1) | PASS | 0.068 s |
 | `F08_rotated_37deg` | Forgery: Arbitrary-angle (`37°`) rotated panel reuse | `ANOMALY` | `HIGH_CLONE` | Cross-Panel (1) | PASS | 0.057 s |
 | `F09_mirror_horizontal` | Forgery: Horizontal mirror flip (`Mirror-H`) | `ANOMALY` | `HIGH_CLONE` | Cross-Panel (1) | PASS | 0.064 s |

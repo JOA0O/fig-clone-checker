@@ -32,7 +32,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
 
   const docPanels = useMemo(() => {
     const scoped = isBatch && activeDoc ? panels.filter((p) => p.doc_id === activeDoc.doc_id) : panels;
-    return showCharts ? scoped : scoped.filter((p) => p.panel_kind !== 'chart_or_text');
+    return showCharts ? scoped : scoped.filter((p) => p.panel_kind !== 'chart_or_text' && p.panel_kind !== 'schematic_or_ga');
   }, [panels, isBatch, activeDoc, showCharts]);
 
   const currentSelected = useMemo(() => {
@@ -89,8 +89,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
               }`}
             >
               {showCharts
-                ? (lang === 'zh' ? '已显示图表/角标（点击隐藏）' : 'Showing Charts (Click to Hide)')
-                : (lang === 'zh' ? '仅看实拍图（点击显示已过滤图表）' : 'Photo Only (Show Filtered Charts)')}
+                ? (lang === 'zh' ? '已显示图表/示意图/GA（点击隐藏）' : 'Showing Charts/GA (Click to Hide)')
+                : (lang === 'zh' ? '仅看实拍图（点击显示已过滤图表/GA）' : 'Photo Only (Show Filtered Charts/GA)')}
             </button>
           </div>
 
