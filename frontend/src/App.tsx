@@ -40,7 +40,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('audit');
   const [lang, setLang] = useState<Lang>('zh');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [version, setVersion] = useState('1.3.0');
+  const [version, setVersion] = useState('1.4.0');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
@@ -52,7 +52,7 @@ export const App: React.FC = () => {
   const [sandboxResult, setSandboxResult] = useState<AuditResult | null>(null);
 
   const [isRunning, setIsRunning] = useState(false);
-  const [logs, setLogs] = useState<string[]>(['[Ready] FigCloneChecker v1.3.0 pure-CPU 6-Engine (Zoom-Inset / Schematic-GA / SEM-EDS Anti-FP) initialized.']);
+  const [logs, setLogs] = useState<string[]>(['[Ready] FigCloneChecker v1.4.0 pure-CPU 6-Engine (Real-Proof Hardened Anti-FP) initialized.']);
   const [logOpen, setLogOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState('就绪 · 拖入单篇或批量论文 PDF / DOCX / 图片目录，支持逐篇清晰核查');
   const pollRef = useRef<number | null>(null);

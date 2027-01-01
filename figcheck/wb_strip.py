@@ -158,6 +158,13 @@ def _validate_wb_strip(img_bgr: np.ndarray) -> tuple[bool, str, np.ndarray]:
         # Real light-film WB strips never have > 45% solid pure-black ink (< 20)
         if float(np.mean(inner < 20)) > 0.45:
             return False, "", np.empty((0, 0), dtype=np.uint8)
+        # Reject crisp typography banners on gradient boxes (e.g. "Merge" header buttons: sharp black ink jumps straight to white)
+        dark_ink = inner < 35
+        if int(np.sum(dark_ink)) >= 20:
+            ker_ink = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+            dil_max = cv2.dilate(inner, ker_ink)
+            if float(np.mean(dil_max[dark_ink] >= 165)) >= 0.45:
+                return False, "", np.empty((0, 0), dtype=np.uint8)
     else:
         if float(np.mean(inner >= 246)) > 0.25:
             return False, "", np.empty((0, 0), dtype=np.uint8)
@@ -175,12 +182,26 @@ def _validate_wb_strip(img_bgr: np.ndarray) -> tuple[bool, str, np.ndarray]:
     if sd < 8.5 or (p95 - p05) < 34.0:
         return False, "", np.empty((0, 0), dtype=np.uint8)
 
-    # Reject crisp binary text/barcode/hatch patterns (real gel bands have smooth horizontal Gaussian slopes)
+    # Reject crisp binary text/barcode/hatch patterns & benchtop millimeter rulers
     gx = np.abs(np.diff(inner.astype(np.float32), axis=1))
     gy = np.abs(np.diff(inner.astype(np.float32), axis=0))
     mean_gx, mean_gy = float(np.mean(gx)), float(np.mean(gy))
     if mean_gx > 28.0 or (mean_gx > 14.5 and mean_gx > mean_gy * 1.45):
         return False, "", np.empty((0, 0), dtype=np.uint8)
+    if mean_gx >= 8.0 and mean_gx >= 1.55 * max(0.5, mean_gy):
+        work_r = inner.astype(np.float32)
+        if work_r.shape[1] > 360:
+            sc = 360.0 / float(work_r.shape[1])
+            work_r = cv2.resize(work_r, (360, max(16, int(work_r.shape[0] * sc))), interpolation=cv2.INTER_AREA)
+        hp_r = work_r - cv2.GaussianBlur(work_r, (9, 9), 2.5)
+        if float(np.std(hp_r)) >= 4.5:
+            ww = hp_r.shape[1]
+            for lag in range(4, min(28, ww // 2) + 1):
+                a_r, b_r = hp_r[:, :-lag], hp_r[:, lag:]
+                sa_r, sb_r = float(np.std(a_r)), float(np.std(b_r))
+                if sa_r >= 3.0 and sb_r >= 3.0:
+                    if float(np.mean((a_r - a_r.mean()) * (b_r - b_r.mean())) / (sa_r * sb_r)) >= 0.55:
+                        return False, "", np.empty((0, 0), dtype=np.uint8)
 
     # Real lane variation along X in central band zone (reject flat vertical gradients & uniform black bars)
     core = inner[max(0, int(ih * 0.15)) : min(ih, int(ih * 0.85)), :].astype(np.float32)
@@ -316,6 +337,27 @@ def _ncc_2d(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.mean((a - a.mean()) * (b - b.mean())) / (sa * sb))
 
 
+def _bg_ncc_2d(a: np.ndarray, b: np.ndarray) -> float:
+    """Compute NCC on top 25% + bottom 25% membrane background bands (separates clean bleached blots from real clones)."""
+    bh = max(5, a.shape[0] // 4)
+    ba = np.vstack([a[:bh, :], a[-bh:, :]])
+    bb = np.vstack([b[:bh, :], b[-bh:, :]])
+    return _ncc_2d(ba, bb)
+
+
+def _is_bleached_light_strip(norm_s: np.ndarray, hp_s: np.ndarray, polarity: str) -> bool:
+    """Detect overexposed/bleached or ultra-smooth light-film Bio-Rad WB strips with minimal membrane grain."""
+    if polarity != "dark_bands":
+        return False
+    p80 = float(np.percentile(norm_s, 80))
+    if p80 < 190.0:
+        return False
+    bh = max(5, norm_s.shape[0] // 4)
+    hp_bg = np.vstack([hp_s[:bh, :], hp_s[-bh:, :]])
+    sd_bg = float(np.std(hp_bg))
+    return (sd_bg < 2.3) or (p80 >= 225.0 and sd_bg < 2.8)
+
+
 def _count_band_peaks(norm_strip: np.ndarray, polarity: str) -> int:
     """Estimate number of distinct lane bands across the strip width (guards against 1-band false clones)."""
     h, w = norm_strip.shape[:2]
@@ -357,6 +399,8 @@ def _compare_two_wb_strips(
     """Compare two WB/RT-PCR strips across Full-Strip (Orig, H-Flip, V-Flip, Rot-180) and Multi-Lane Crops."""
     same_pol = sa.polarity == sb.polarity
     ha, wa = na.shape[:2]
+    gxa = cv2.Sobel(na, cv2.CV_32F, 1, 0, ksize=3)
+    both_bleached = _is_bleached_light_strip(na, hpa, sa.polarity) and _is_bleached_light_strip(nb, hpb, sb.polarity)
 
     best: dict[str, Any] | None = None
 
@@ -377,26 +421,52 @@ def _compare_two_wb_strips(
                 req_raw = raw_full_thresh + (0.04 if is_inv else 0.0)
                 req_hp = hp_full_thresh + (0.06 if is_inv else 0.0)
                 if max_v >= req_raw and hp_r >= req_hp:
-                    score = 0.55 * float(max_v) + 0.45 * float(hp_r)
-                    if best is None or score > best["score"]:
-                        best = {
-                            "score": score,
-                            "mode": "FULL_STRIP",
-                            "transform": f"WB_{t_label}" + ("_INVERTED" if is_inv else ""),
-                            "ncc_raw": round(float(max_v), 4),
-                            "ncc_detail": round(float(hp_r), 4),
-                            "box_a_norm": [ox, oy, ox + tw, oy + th],
-                            "box_b_norm": [px, py, wa - px, ha - py],
-                            "aligned_w": wa,
-                            "aligned_h": ha,
-                            "flip_code": t_label,
-                            "inverted": is_inv,
-                            "shift_x": ox - px,
-                            "shift_y": oy - py,
-                        }
+                    if both_bleached:
+                        gxb_res = cv2.Sobel(b_res, cv2.CV_32F, 1, 0, ksize=3)
+                        r_gx = _ncc_2d(gxa[oy : oy + th, ox : ox + tw], gxb_res[py : ha - py, px : wa - px])
+                        r_bg = _bg_ncc_2d(na[oy : oy + th, ox : ox + tw], tpl)
+                        if max_v < 0.965 or hp_r < 0.79 or r_gx < 0.90 or r_bg < 0.92:
+                            pass
+                        else:
+                            score = 0.55 * float(max_v) + 0.45 * float(hp_r)
+                            if best is None or score > best["score"]:
+                                best = {
+                                    "score": score,
+                                    "mode": "FULL_STRIP",
+                                    "transform": f"WB_{t_label}" + ("_INVERTED" if is_inv else ""),
+                                    "ncc_raw": round(float(max_v), 4),
+                                    "ncc_detail": round(float(hp_r), 4),
+                                    "box_a_norm": [ox, oy, ox + tw, oy + th],
+                                    "box_b_norm": [px, py, wa - px, ha - py],
+                                    "aligned_w": wa,
+                                    "aligned_h": ha,
+                                    "flip_code": t_label,
+                                    "inverted": is_inv,
+                                    "shift_x": ox - px,
+                                    "shift_y": oy - py,
+                                }
+                    else:
+                        score = 0.55 * float(max_v) + 0.45 * float(hp_r)
+                        if best is None or score > best["score"]:
+                            best = {
+                                "score": score,
+                                "mode": "FULL_STRIP",
+                                "transform": f"WB_{t_label}" + ("_INVERTED" if is_inv else ""),
+                                "ncc_raw": round(float(max_v), 4),
+                                "ncc_detail": round(float(hp_r), 4),
+                                "box_a_norm": [ox, oy, ox + tw, oy + th],
+                                "box_b_norm": [px, py, wa - px, ha - py],
+                                "aligned_w": wa,
+                                "aligned_h": ha,
+                                "flip_code": t_label,
+                                "inverted": is_inv,
+                                "shift_x": ox - px,
+                                "shift_y": oy - py,
+                            }
 
-        # Partial multi-lane sliding crop (requires >= 3 distinct bands to avoid 1-lane generic smear FPs!)
-        if is_inv:
+        # Partial multi-lane sliding crop (requires >= 3 distinct bands on BOTH windows & strong horizontal edge NCC!)
+        # Skip partial sliding crops on overexposed/bleached grainless light-film blots (indistinguishable 3-blob matches)
+        if is_inv or both_bleached:
             return
         shorter_w = min(wa, cand_b.shape[1])
         win_w = max(120, int(shorter_w * 0.55))
@@ -405,6 +475,7 @@ def _compare_two_wb_strips(
             th = ha - 2 * py
             if th < 24:
                 return
+            gxb_cand = cv2.Sobel(cand_b, cv2.CV_32F, 1, 0, ksize=3)
             starts = sorted({0, max(0, (cand_b.shape[1] - win_w) // 2), max(0, cand_b.shape[1] - win_w)})
             for sx in starts:
                 sub_b = cand_b[py : ha - py, sx : sx + win_w]
@@ -416,25 +487,36 @@ def _compare_two_wb_strips(
                 if max_v < raw_part_thresh:
                     continue
                 ox, oy = int(max_loc[0]), int(max_loc[1])
+                sub_a = na[oy : oy + th, ox : ox + win_w]
+                if _count_band_peaks(sub_a, sa.polarity) < 3:
+                    continue
                 hp_r = _ncc_2d(hpa[oy : oy + th, ox : ox + win_w], sub_hpb)
-                if hp_r >= hp_part_thresh:
-                    score = 0.52 * float(max_v) + 0.48 * float(hp_r) - 0.02
-                    if best is None or score > best["score"]:
-                        best = {
-                            "score": score,
-                            "mode": "PARTIAL_LANE_SPLICE",
-                            "transform": f"WB_PARTIAL_{t_label}",
-                            "ncc_raw": round(float(max_v), 4),
-                            "ncc_detail": round(float(hp_r), 4),
-                            "box_a_norm": [ox, oy, ox + win_w, oy + th],
-                            "box_b_norm": [sx, py, sx + win_w, ha - py],
-                            "aligned_w": cand_b.shape[1],
-                            "aligned_h": ha,
-                            "flip_code": t_label,
-                            "inverted": False,
-                            "shift_x": ox - sx,
-                            "shift_y": oy - py,
-                        }
+                if hp_r < hp_part_thresh:
+                    continue
+                r_gx = _ncc_2d(gxa[oy : oy + th, ox : ox + win_w], gxb_cand[py : ha - py, sx : sx + win_w])
+                if r_gx < 0.64:
+                    continue
+                if both_bleached:
+                    r_bg = _bg_ncc_2d(sub_a, sub_b)
+                    if max_v < 0.965 or hp_r < 0.79 or r_gx < 0.90 or r_bg < 0.92:
+                        continue
+                score = 0.52 * float(max_v) + 0.48 * float(hp_r) - 0.02
+                if best is None or score > best["score"]:
+                    best = {
+                        "score": score,
+                        "mode": "PARTIAL_LANE_SPLICE",
+                        "transform": f"WB_PARTIAL_{t_label}",
+                        "ncc_raw": round(float(max_v), 4),
+                        "ncc_detail": round(float(hp_r), 4),
+                        "box_a_norm": [ox, oy, ox + win_w, oy + th],
+                        "box_b_norm": [sx, py, sx + win_w, ha - py],
+                        "aligned_w": cand_b.shape[1],
+                        "aligned_h": ha,
+                        "flip_code": t_label,
+                        "inverted": False,
+                        "shift_x": ox - sx,
+                        "shift_y": oy - py,
+                    }
 
     transforms = [
         ("EXACT_REUSE", nb, hpb),

@@ -1,12 +1,12 @@
 {
-  "benchmark": "FigClone-Bench-26",
-  "total_cases": 26,
-  "exact_passed": 26,
+  "benchmark": "FigClone-Bench-30",
+  "total_cases": 30,
+  "exact_passed": 30,
   "accuracy": 1.0,
   "precision": 1.0,
   "recall": 1.0,
   "authentic_fpr": 0.0,
-  "elapsed_sec": 1.91,
+  "elapsed_sec": 2.15,
   "cases": [
     {
       "id": "F01_auth_microscopy_bars",
@@ -20,7 +20,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.114
+      "elapsed_sec": 0.111
     },
     {
       "id": "F02_auth_fluorescence",
@@ -34,7 +34,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.091
+      "elapsed_sec": 0.087
     },
     {
       "id": "F03_auth_western_blot",
@@ -48,7 +48,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.043
+      "elapsed_sec": 0.046
     },
     {
       "id": "F04_auth_compound_pdf",
@@ -62,7 +62,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.066
+      "elapsed_sec": 0.062
     },
     {
       "id": "F05_auth_xrd_spectra",
@@ -90,7 +90,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.066
+      "elapsed_sec": 0.065
     },
     {
       "id": "F07_exact_duplicate",
@@ -104,7 +104,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.079
+      "elapsed_sec": 0.08
     },
     {
       "id": "F08_rotated_37deg",
@@ -118,7 +118,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.066
+      "elapsed_sec": 0.067
     },
     {
       "id": "F09_mirror_horizontal",
@@ -132,7 +132,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.073
+      "elapsed_sec": 0.074
     },
     {
       "id": "F10_mirror_vertical",
@@ -146,7 +146,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.073
+      "elapsed_sec": 0.074
     },
     {
       "id": "F11_crop_rescale_shift",
@@ -174,7 +174,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.08
+      "elapsed_sec": 0.088
     },
     {
       "id": "F13_intra_copymove_shift",
@@ -188,7 +188,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.043
+      "elapsed_sec": 0.044
     },
     {
       "id": "F14_intra_copymove_rot",
@@ -202,7 +202,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.044
+      "elapsed_sec": 0.043
     },
     {
       "id": "F15_wb_splice_retouch",
@@ -230,7 +230,7 @@
       "wb": 0,
       "spectra": 1,
       "passed": true,
-      "elapsed_sec": 0.001
+      "elapsed_sec": 0.0
     },
     {
       "id": "F17_ftir_scaled_clone",
@@ -244,7 +244,7 @@
       "wb": 0,
       "spectra": 1,
       "passed": true,
-      "elapsed_sec": 0.0
+      "elapsed_sec": 0.001
     },
     {
       "id": "F18_e2e_2page_pdf",
@@ -258,7 +258,7 @@
       "wb": 0,
       "spectra": 1,
       "passed": true,
-      "elapsed_sec": 0.134
+      "elapsed_sec": 0.126
     },
     {
       "id": "F19_auth_narrow_wb_stack",
@@ -272,7 +272,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.012
+      "elapsed_sec": 0.013
     },
     {
       "id": "F20_p0_narrow_wb_clone",
@@ -286,7 +286,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.011
+      "elapsed_sec": 0.014
     },
     {
       "id": "F21_p0_rtpcr_gel_rot180",
@@ -300,7 +300,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.012
+      "elapsed_sec": 0.014
     },
     {
       "id": "F22_p1_small_fluoro_1px",
@@ -314,7 +314,7 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.052
+      "elapsed_sec": 0.048
     },
     {
       "id": "F23_auth_zoom_inset_callout",
@@ -370,7 +370,63 @@
       "wb": 0,
       "spectra": 0,
       "passed": true,
-      "elapsed_sec": 0.161
+      "elapsed_sec": 0.231
+    },
+    {
+      "id": "F27_auth_confluent_fluoro_triad",
+      "category": "Authentic (Confluent RGB Triad + 0px Seam)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.012
+    },
+    {
+      "id": "F28_auth_banner_and_ruler",
+      "category": "Authentic (Top White Banner + mm Ruler)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.033
+    },
+    {
+      "id": "F29_auth_horiz_sem_and_buttons",
+      "category": "Authentic (Horiz SEM Zoom + UI Buttons)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.034
+    },
+    {
+      "id": "F30_auth_bleached_wb_stack",
+      "category": "Authentic (Bleached Clean Bio-Rad WBs)",
+      "expected": "NORMAL",
+      "observed": "NORMAL",
+      "findings": 0,
+      "cross_panel": 0,
+      "wb_strip": 0,
+      "copymove": 0,
+      "wb": 0,
+      "spectra": 0,
+      "passed": true,
+      "elapsed_sec": 0.004
     }
   ]
 }

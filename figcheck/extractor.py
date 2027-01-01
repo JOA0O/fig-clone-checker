@@ -287,6 +287,66 @@ def _is_periodic_hatch_or_grid(gray: np.ndarray) -> bool:
     return False
 
 
+def _compute_lap15_frac(img_bgr: np.ndarray) -> float:
+    """Fraction of non-white/non-black foreground pixels with tiny 2nd-order Laplacian (<= 1.5)."""
+    h, w = img_bgr.shape[:2]
+    if min(h, w) < 24:
+        return 0.0
+    if max(h, w) > 720:
+        sc = 720.0 / float(max(h, w))
+        work = cv2.resize(img_bgr, (max(24, int(w * sc)), max(24, int(h * sc))), interpolation=cv2.INTER_AREA)
+    else:
+        work = img_bgr
+    b, g, r = work[:, :, 0], work[:, :, 1], work[:, :, 2]
+    min_ch = np.minimum(np.minimum(b, g), r)
+    max_ch = np.maximum(np.maximum(b, g), r)
+    fg = (min_ch < 244) & (max_ch > 40)
+    if int(np.sum(fg)) < 200:
+        return 0.0
+    gray_f = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    lap_abs = np.abs(cv2.Laplacian(gray_f, cv2.CV_32F, ksize=3))
+    return float(np.mean(lap_abs[fg] <= 1.5))
+
+
+def is_periodic_ruler_or_bar_graphic(img_bgr: np.ndarray) -> bool:
+    """Detect benchtop millimeter rulers (repeating vertical tick marks) and dense periodic bar graphics.
+
+    Distinguishes real biological tissues & Western blots (which have low horizontal tick periodicity)
+    from centimeter/millimeter rulers placed next to gross animal/hydrogel specimens.
+    """
+    h, w = img_bgr.shape[:2]
+    if min(h, w) < 22 or w < 48:
+        return False
+    if max(h, w) > 360:
+        sc = 360.0 / float(max(h, w))
+        work = cv2.resize(img_bgr, (max(36, int(w * sc)), max(20, int(h * sc))), interpolation=cv2.INTER_AREA)
+    else:
+        work = img_bgr
+    hsv = cv2.cvtColor(work, cv2.COLOR_BGR2HSV)
+    if float(np.mean(hsv[:, :, 1])) >= 26.0:
+        return False
+    gray_f = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    gx = float(np.mean(np.abs(np.diff(gray_f, axis=1))))
+    gy = float(np.mean(np.abs(np.diff(gray_f, axis=0))))
+    if gx < 8.0 or gx < 1.55 * max(0.5, gy):
+        return False
+    hp = gray_f - cv2.GaussianBlur(gray_f, (9, 9), 2.5)
+    if float(np.std(hp)) < 4.5:
+        return False
+    ww = hp.shape[1]
+    max_lag = min(28, ww // 2)
+    for lag in range(4, max_lag + 1):
+        a = hp[:, :-lag]
+        b = hp[:, lag:]
+        sa, sb = float(np.std(a)), float(np.std(b))
+        if sa < 3.0 or sb < 3.0:
+            continue
+        r = float(np.mean((a - a.mean()) * (b - b.mean())) / (sa * sb))
+        if r >= 0.55:
+            return True
+    return False
+
+
 def is_digital_schematic_or_illustration(
     img_bgr: np.ndarray,
     st: dict[str, float] | None = None,
@@ -307,7 +367,7 @@ def is_digital_schematic_or_illustration(
     if st["pure_black_frac"] >= 0.16 or st["dark_bw_frac"] >= 0.24:
         return False
     # Never classify grayscale/low-saturation microscopy, wound-healing, EM, or WB panels via smoothness alone
-    if st["mean_sat"] < 18.0:
+    if st["mean_sat"] < 10.0:
         return False
 
     if max(h, w) > 720:
@@ -347,6 +407,10 @@ def is_digital_schematic_or_illustration(
     ):
         return True
 
+    # S3: Low-saturation pastel vector cartoons (e.g. light-beige/gray animal illustrations with near-zero noise)
+    if st["mean_sat"] >= 10.0 and st["flat_nonbg_frac"] >= 0.48 and lap15_fg >= 0.45 and med0_fg >= 0.62:
+        return True
+
     return False
 
 
@@ -379,6 +443,26 @@ def classify_panel_kind(img_bgr: np.ndarray) -> str:
             gray_chk = cv2.resize(gray_chk, (max(40, int(w * sc)), max(40, int(h * sc))), interpolation=cv2.INTER_AREA)
         if _is_periodic_hatch_or_grid(gray_chk):
             return "chart_or_text"
+    # Tightly cropped vertical bar-chart panels (sharp vertical bar edges, minimal horizontal gradient, zero sensor noise)
+    if st["pure_white_frac"] >= 0.06 and st["pure_black_frac"] < 0.20 and min(h, w) >= 36:
+        w_chk = img_bgr
+        if max(h, w) > 480:
+            sc = 480.0 / float(max(h, w))
+            w_chk = cv2.resize(img_bgr, (max(24, int(w * sc)), max(24, int(h * sc))), interpolation=cv2.INTER_AREA)
+        g_chk = cv2.cvtColor(w_chk, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        gx_bar = float(np.mean(np.abs(np.diff(g_chk, axis=1))))
+        gy_bar = float(np.mean(np.abs(np.diff(g_chk, axis=0))))
+        if gx_bar >= 4.0 and gy_bar < 0.36 * max(0.5, gx_bar):
+            bc, gc, rc = w_chk[:, :, 0], w_chk[:, :, 1], w_chk[:, :, 2]
+            fg_bar = (np.minimum(np.minimum(bc, gc), rc) < 244) & (np.maximum(np.maximum(bc, gc), rc) > 20)
+            if int(np.sum(fg_bar)) >= 120:
+                med3 = cv2.medianBlur(w_chk, 3)
+                md = np.max(np.abs(w_chk.astype(np.int16) - med3.astype(np.int16)), axis=2)
+                if float(np.mean(md[fg_bar] == 0)) >= 0.45:
+                    return "chart_or_text"
+    # Benchtop millimeter ruler crops
+    if is_periodic_ruler_or_bar_graphic(img_bgr):
+        return "chart_or_text"
     # 2-color synthetic graphics / solid watermarks / journal logos
     if st["tonal_entropy"] < 1.45 and st["flat_nonbg_frac"] > 0.45:
         return "chart_or_text"
@@ -567,11 +651,126 @@ def _split_dark_bright_modality_seam(
     return [((0, 0, w, h), img_bgr)]
 
 
+def _split_touching_fluoro_channels(
+    img_bgr: np.ndarray,
+    *,
+    min_sub_dim: int = 72,
+) -> list[tuple[tuple[int, int, int, int], np.ndarray]]:
+    """Split touching multi-channel dark-fluorescence strips ([DAPI | GFP | RFP | Merge] or [DAPI | CD86])
+    separated by 0-2 px dark seams or abrupt channel color jumps so each channel becomes an individual panel.
+    """
+    h, w = img_bgr.shape[:2]
+    aspect = w / max(1.0, float(h))
+    if not (aspect >= 1.75 or aspect <= 0.58):
+        return [((0, 0, w, h), img_bgr)]
+
+    b, g, r = img_bgr[:, :, 0], img_bgr[:, :, 1], img_bgr[:, :, 2]
+    max_ch = np.maximum(np.maximum(b, g), r)
+    min_ch = np.minimum(np.minimum(b, g), r)
+    if float(np.percentile(min_ch, 50)) > 24.0:
+        return [((0, 0, w, h), img_bgr)]
+    chroma = float(np.mean(max_ch.astype(np.float32) - min_ch.astype(np.float32)))
+    if chroma < 14.0:
+        return [((0, 0, w, h), img_bgr)]
+
+    horiz = w >= h
+    long_len = w if horiz else h
+    short_len = h if horiz else w
+
+    # 1D profiles along long axis: dark divider fraction, white divider fraction, and per-line mean BGR
+    dark_line = np.mean(max_ch < 16, axis=0 if horiz else 1)
+    white_line = np.mean(min_ch > 235, axis=0 if horiz else 1)
+    bgr_prof = np.mean(img_bgr.astype(np.float32), axis=0 if horiz else 1)  # shape (long_len, 3)
+
+    for n_parts in (4, 3, 2):
+        sub_len = long_len / float(n_parts)
+        if sub_len < min_sub_dim:
+            continue
+        sub_aspect = sub_len / max(1.0, float(short_len))
+        if not (0.42 <= sub_aspect <= 2.35):
+            continue
+
+        rad = max(4, int(round(long_len * 0.035)))
+        bw = max(12, int(round(sub_len * 0.22)))
+        cuts: list[int] = []
+        all_valid = True
+
+        for k in range(1, n_parts):
+            nom = int(round(k * sub_len))
+            lo = max(min_sub_dim // 2, nom - rad)
+            hi = min(long_len - min_sub_dim // 2, nom + rad)
+            if hi <= lo:
+                all_valid = False
+                break
+
+            # Candidate seam 1: crisp dark/white 1px divider line
+            best_p = nom
+            best_line_score = 0.0
+            for p in range(lo, hi + 1):
+                sc_line = max(float(dark_line[p]), float(white_line[p]))
+                if sc_line > best_line_score:
+                    best_line_score = sc_line
+                    best_p = p
+
+            has_divider = best_line_score >= 0.85
+
+            # Candidate seam 2: abrupt channel/Merge color jump across the seam
+            best_jump_p = nom
+            best_l1 = 0.0
+            best_dom_change = False
+            for p in range(lo, hi + 1, max(1, (hi - lo) // 16)):
+                lm = np.mean(bgr_prof[max(0, p - bw) : p], axis=0)
+                rm = np.mean(bgr_prof[p : min(long_len, p + bw)], axis=0)
+                l1 = float(np.sum(np.abs(lm - rm)))
+                dom_chg = int(np.argmax(lm)) != int(np.argmax(rm))
+                if l1 > best_l1:
+                    best_l1 = l1
+                    best_jump_p = p
+                    best_dom_change = dom_chg
+
+            has_color_jump = (best_l1 >= 30.0) or (best_dom_change and best_l1 >= 18.0)
+            if not (has_divider or has_color_jump):
+                all_valid = False
+                break
+            cuts.append(best_p if has_divider else best_jump_p)
+
+        if not all_valid or len(cuts) != n_parts - 1:
+            continue
+
+        # Safety check: at least one pair of adjacent sub-panels must exhibit genuine channel color shift
+        # (prevents splitting a single wide uniform-color fluorescence panorama)
+        bounds = [0] + cuts + [long_len]
+        sub_means = [np.mean(bgr_prof[bounds[i] : bounds[i + 1]], axis=0) for i in range(n_parts)]
+        has_channel_diff = False
+        for i in range(n_parts - 1):
+            l1_adj = float(np.sum(np.abs(sub_means[i] - sub_means[i + 1])))
+            if int(np.argmax(sub_means[i])) != int(np.argmax(sub_means[i + 1])) or l1_adj >= 22.0:
+                has_channel_diff = True
+                break
+        if not has_channel_diff:
+            continue
+
+        out: list[tuple[tuple[int, int, int, int], np.ndarray]] = []
+        for i in range(n_parts):
+            a, b_idx = bounds[i], bounds[i + 1]
+            if (b_idx - a) < min_sub_dim:
+                out = []
+                break
+            if horiz:
+                out.append(((a, 0, b_idx - a, h), img_bgr[:, a:b_idx]))
+            else:
+                out.append(((0, a, w, b_idx - a), img_bgr[a:b_idx, :]))
+        if len(out) == n_parts:
+            return out
+
+    return [((0, 0, w, h), img_bgr)]
+
+
 def split_compound_figure(
     img_bgr: np.ndarray,
     *,
     min_panel_size: int = 86,
-    max_depth: int = 3,
+    max_depth: int = 5,
 ) -> list[tuple[tuple[int, int, int, int], np.ndarray]]:
     """Recursively split a compound multi-panel figure along uniform white or black gutters (down to 1px fine seams),
     strip outer white text banners, and separate touching dark-fluorescence / brightfield stacks.
@@ -580,7 +779,12 @@ def split_compound_figure(
     if h < min_panel_size * 2 and w < min_panel_size * 2:
         (dx, dy, nw, nh), trimmed = _trim_white_text_margins(img_bgr, min_keep=min(68, min_panel_size))
         mod_parts = _split_dark_bright_modality_seam(trimmed, min_sub_h=64)
-        return [((dx + mx, dy + my, mw, mh), part) for (mx, my, mw, mh), part in mod_parts]
+        out_small: list[tuple[tuple[int, int, int, int], np.ndarray]] = []
+        for (mx, my, mw, mh), part in mod_parts:
+            fl_parts = _split_touching_fluoro_channels(part, min_sub_dim=64)
+            for (fx, fy, fw, fh), fimg in fl_parts:
+                out_small.append(((dx + mx + fx, dy + my + fy, fw, fh), fimg))
+        return out_small
 
     def _recurse(
         sub: np.ndarray, ox: int, oy: int, depth: int
@@ -649,13 +853,17 @@ def split_compound_figure(
         for (mx, my, mw, mh), part_img in mod_parts:
             if mh < 64 or mw < 64:
                 continue
-            # Keep standard min_panel_size for non-modality-split blocks to avoid text fragments
-            if len(mod_parts) == 1 and (mh < min_panel_size or mw < min_panel_size):
-                continue
-            gray = cv2.cvtColor(part_img, cv2.COLOR_BGR2GRAY)
-            if float(np.std(gray)) < 5.0:
-                continue
-            valid.append(((ox + dx + mx, oy + dy + my, mw, mh), part_img))
+            fl_parts = _split_touching_fluoro_channels(part_img, min_sub_dim=64)
+            for (fx, fy, fw, fh), f_img in fl_parts:
+                if fh < 64 or fw < 64:
+                    continue
+                # Keep standard min_panel_size for non-split blocks to avoid text fragments
+                if len(mod_parts) == 1 and len(fl_parts) == 1 and (fh < min_panel_size or fw < min_panel_size):
+                    continue
+                gray = cv2.cvtColor(f_img, cv2.COLOR_BGR2GRAY)
+                if float(np.std(gray)) < 5.0:
+                    continue
+                valid.append(((ox + dx + mx + fx, oy + dy + my + fy, fw, fh), f_img))
 
     return valid if valid else [((0, 0, w, h), img_bgr)]
 
@@ -749,6 +957,22 @@ def build_feature_mask(img_bgr: np.ndarray) -> np.ndarray:
             # Overlaid bare white/yellow/black letters directly on microscopy corner -> mask dilated glyph region
             ov_dil = cv2.dilate(patch_ov.astype(np.uint8), ker_c) > 0
             mask[y0:y1, x0:x1][ov_dil] = 0
+
+    # 6. Full-width top/bottom 20% white/yellow overlaid typography banners on dark fluorescence panels
+    max_ch = np.maximum(np.maximum(b, g), r)
+    if float(np.percentile(max_ch, 45)) < 55.0:
+        band_h = max(18, int(h * 0.20))
+        min_ch = np.minimum(np.minimum(b, g), r)
+        banner_ov = (
+            ((min_ch >= 210) & ((max_ch.astype(np.int16) - min_ch.astype(np.int16)) <= 35))
+            | ((r >= 210) & (g >= 210) & (b <= 75))
+        )
+        ker_b = cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11))
+        for y0, y1 in ((0, band_h), (h - band_h, h)):
+            patch_ov = banner_ov[y0:y1, :]
+            if float(np.mean(patch_ov)) > 0.004:
+                ov_dil = cv2.dilate(patch_ov.astype(np.uint8), ker_b) > 0
+                mask[y0:y1, :][ov_dil] = 0
 
     return mask
 
@@ -1009,7 +1233,11 @@ def extract_figures_from_file(
                             p_kind = "schematic_or_ga"
                         elif is_cap_sch:
                             sub_st = compute_region_photo_stats(sub_img)
-                            if sub_st["flat_nonbg_frac"] >= 0.16 or sub_st["pure_white_frac"] >= 0.18:
+                            if (
+                                sub_st["flat_nonbg_frac"] >= 0.16
+                                or sub_st["pure_white_frac"] >= 0.18
+                                or (_compute_lap15_frac(sub_img) >= 0.15 and sub_st["mean_sat"] >= 16.0)
+                            ):
                                 p_kind = "schematic_or_ga"
                             else:
                                 p_kind = classify_panel_kind(sub_img)

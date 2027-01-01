@@ -431,6 +431,77 @@ class TestFigCloneCore(unittest.TestCase):
         self.assertEqual(len(strips), 3)
         self.assertEqual(len(detect_wb_strip_clones(strips, sensitivity="standard")), 0)
 
+    def test_v14_confluent_fluoro_ruler_banner_and_bleached_wb(self) -> None:
+        from figcheck.extractor import is_periodic_ruler_or_bar_graphic, split_compound_figure
+        from figcheck.wb_strip import detect_wb_strip_clones, extract_wb_strips_from_figure
+
+        # 1. Confluent 3-channel RGB Merge + white scale bars + touching 0-px [G | B | Merge] strip -> 0 alerts
+        g_base = make_bio_texture(701, (220, 220), fluorescence_channel=1)
+        b_base = make_bio_texture(702, (220, 220), fluorescence_channel=0)
+        r_base = make_bio_texture(703, (220, 220), fluorescence_channel=2)
+        # Boost density to mimic confluent monolayer + add crisp white scale bars
+        g_ch = np.clip(g_base.astype(np.int32) * 2, 0, 255).astype(np.uint8)
+        b_ch = np.clip(b_base.astype(np.int32) * 2, 0, 255).astype(np.uint8)
+        merge_ch = np.clip(g_ch.astype(np.int32) + b_ch.astype(np.int32) + r_base.astype(np.int32), 0, 255).astype(np.uint8)
+        for im in (g_ch, b_ch, merge_ch):
+            cv2.rectangle(im, (150, 196), (208, 204), (255, 255, 255), -1)
+        # Touching 0-px horizontal strip should split into 3 sub-panels
+        touching_strip = np.hstack([g_ch, b_ch, merge_ch])
+        parts = split_compound_figure(touching_strip, min_panel_size=86)
+        self.assertEqual(len(parts), 3)
+        # And matching Green vs 3-color Merge inside same parent must be exempt
+        p_g = ExtractedPanel("P1_F1_S1", "FlDoc", "", 1, "P1_F1", 1, 220, 220, g_ch, "microscopy_like", (0, 0, 220, 220))
+        p_m = ExtractedPanel("P1_F1_S3", "FlDoc", "", 1, "P1_F1", 3, 220, 220, merge_ch, "microscopy_like", (440, 0, 220, 220))
+        self.assertIsNone(match_panel_pair(extract_panel_features(p_g), extract_panel_features(p_m)))
+
+        # 2. Benchtop millimeter ruler crop -> rejected by periodic ruler guard
+        ruler = np.full((64, 300, 3), 215, dtype=np.uint8)
+        for x in range(8, 292, 10):
+            th = 34 if (x - 8) % 50 == 0 else 20
+            cv2.line(ruler, (x, 0), (x, th), (25, 25, 25), 2)
+        self.assertTrue(is_periodic_ruler_or_bar_graphic(ruler))
+
+        # 3. Centered white title banner in top 16% of two independent dark fluorescence panels -> 0 alerts
+        d1 = make_bio_texture(710, (240, 280), fluorescence_channel=1)
+        d2 = make_bio_texture(711, (240, 280), fluorescence_channel=1)
+        for im in (d1, d2):
+            cv2.putText(im, "MIRI+Col-GSNO", (34, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (255, 255, 255), 2, cv2.LINE_AA)
+        m_ban = match_panel_pair(
+            extract_panel_features(ExtractedPanel("P1_S1", "BanDoc", "", 1, "F1", 1, 280, 240, d1)),
+            extract_panel_features(ExtractedPanel("P2_S1", "BanDoc", "", 2, "F2", 1, 280, 240, d2)),
+        )
+        self.assertIsNone(m_ban)
+
+        # 4. Silver-gradient "Merge" typography banner must NOT be extracted as a WB strip
+        btn = np.zeros((50, 260, 3), dtype=np.uint8)
+        for y in range(50):
+            v = int(185 + 62 * (y / 49.0))
+            btn[y, :] = (v, v, v)
+        cv2.putText(btn, "Merge", (62, 42), cv2.FONT_HERSHEY_SIMPLEX, 1.35, (10, 10, 10), 3, cv2.LINE_AA)
+        btn_canvas = np.full((120, 340, 3), 255, dtype=np.uint8)
+        btn_canvas[35:85, 40:300] = btn
+        self.assertEqual(len(extract_wb_strips_from_figure(btn_canvas, doc_id="Btn", source_path="b.png", page=1, parent_figure="P1")), 0)
+
+        # 5. Ultra-clean bleached light-film Bio-Rad WB strips (different proteins) -> 0 false clones
+        def _make_bleached_wb(seed: int) -> np.ndarray:
+            rng = np.random.default_rng(seed)
+            arr = np.full((42, 340), 238.0, dtype=np.float32) + rng.normal(0, 1.1, (42, 340)).astype(np.float32)
+            yy, xx = np.mgrid[0:42, 0:340].astype(np.float32)
+            for lane in range(5):
+                cx = 36 + lane * 66 + float(rng.uniform(-3, 3))
+                cy = 21 + float(rng.uniform(-2, 2))
+                amp = float(rng.uniform(85, 145))
+                arr -= amp * np.exp(-(((xx - cx) ** 2) / (2 * 13.0 ** 2) + ((yy - cy) ** 2) / (2 * 5.0 ** 2)))
+            return cv2.cvtColor(np.clip(arr, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+        bl_canvas = np.full((210, 420, 3), 255, dtype=np.uint8)
+        bl_canvas[16:58, 35:375] = _make_bleached_wb(720)
+        bl_canvas[80:122, 35:375] = _make_bleached_wb(721)
+        bl_canvas[144:186, 35:375] = _make_bleached_wb(722)
+        bl_strips = extract_wb_strips_from_figure(bl_canvas, doc_id="BlWB", source_path="bl.png", page=1, parent_figure="P1")
+        self.assertEqual(len(bl_strips), 3)
+        self.assertEqual(len(detect_wb_strip_clones(bl_strips, sensitivity="standard")), 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

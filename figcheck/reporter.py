@@ -236,7 +236,7 @@ def build_word_report(result: dict[str, Any], out_path: Path) -> Path:
     p_s = doc.add_paragraph()
     p_s.alignment = WD_ALIGN_PARAGRAPH.CENTER
     rs = p_s.add_run(
-        f"FigCloneChecker v{s.get('version', '1.3.0')}  |  生成时间：{s.get('generated_at', '')}  |  RootSIFT + MAGSAC++ + WB 窄条带 NCC + 放大框/示意图/多模态智能豁免"
+        f"FigCloneChecker v{s.get('version', '1.4.0')}  |  生成时间：{s.get('generated_at', '')}  |  RootSIFT + MAGSAC++ + WB 窄条带 NCC + 放大框/示意图/多模态智能豁免"
     )
     rs.font.size = Pt(9.2)
     rs.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)

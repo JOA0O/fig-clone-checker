@@ -512,6 +512,92 @@ def _build_cases(tdir: Path) -> list[dict[str, Any]]:
         "doc": extract_figures_from_file(p26_png),
     })
 
+    # --- v1.4.0 REAL-PROOF HARDENING NEGATIVE CONTROLS (F27–F30) ---
+    # F27: Authentic confluent 3-channel RGB fluorescence triad + white scale bars + touching 0-px strip
+    p27_png = tdir / "F27_auth_confluent_fluoro_triad.png"
+    fg27 = np.clip(make_bio_texture(301, (220, 220), fluorescence_channel=1).astype(np.int32) * 2, 0, 255).astype(np.uint8)
+    fb27 = np.clip(make_bio_texture(302, (220, 220), fluorescence_channel=0).astype(np.int32) * 2, 0, 255).astype(np.uint8)
+    fr27 = make_bio_texture(303, (220, 220), fluorescence_channel=2)
+    fm27 = np.clip(fg27.astype(np.int32) + fb27.astype(np.int32) + fr27.astype(np.int32), 0, 255).astype(np.uint8)
+    for im in (fg27, fb27, fm27):
+        cv2.rectangle(im, (148, 196), (208, 204), (255, 255, 255), -1)
+    cv2.imwrite(str(p27_png), np.hstack([fg27, fb27, fm27]))
+    cases.append({
+        "id": "F27_auth_confluent_fluoro_triad",
+        "category": "Authentic (Confluent RGB Triad + 0px Seam)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p27_png),
+    })
+
+    # F28: Authentic dark fluorescence panels sharing centered white top title banner + benchtop mm ruler
+    p28_png = tdir / "F28_auth_banner_and_ruler.png"
+    b28_1 = make_bio_texture(310, (240, 280), fluorescence_channel=1)
+    b28_2 = make_bio_texture(311, (240, 280), fluorescence_channel=1)
+    for im in (b28_1, b28_2):
+        cv2.putText(im, "Control+Hydrogel", (24, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+    ruler28 = np.full((64, 580, 3), 215, dtype=np.uint8)
+    for rx in range(8, 572, 10):
+        th = 34 if (rx - 8) % 50 == 0 else 20
+        cv2.line(ruler28, (rx, 0), (rx, th), (25, 25, 25), 2)
+    c28 = np.full((350, 620, 3), 255, dtype=np.uint8)
+    c28[12:252, 16:296] = b28_1
+    c28[12:252, 324:604] = b28_2
+    c28[272:336, 20:600] = ruler28
+    cv2.imwrite(str(p28_png), c28)
+    cases.append({
+        "id": "F28_auth_banner_and_ruler",
+        "category": "Authentic (Top White Banner + mm Ruler)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p28_png),
+    })
+
+    # F29: Authentic horizontal adjacent SEM magnification step (2 um -> 1 um) + silver-gradient "Merge" buttons
+    p29_png = tdir / "F29_auth_horiz_sem_and_buttons.png"
+    sem29_low = make_bio_texture(320, (240, 240))
+    sem29_hi = cv2.resize(sem29_low[60:170, 65:175], (240, 240), interpolation=cv2.INTER_CUBIC)
+    btn29 = np.zeros((48, 240, 3), dtype=np.uint8)
+    for by in range(48):
+        vv = int(185 + 62 * (by / 47.0))
+        btn29[by, :] = (vv, vv, vv)
+    cv2.putText(btn29, "Merge", (52, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.3, (10, 10, 10), 3, cv2.LINE_AA)
+    c29 = np.full((340, 540, 3), 255, dtype=np.uint8)
+    c29[12:60, 16:256] = btn29
+    c29[12:60, 284:524] = btn29
+    c29[76:316, 16:256] = sem29_low
+    c29[76:316, 276:516] = sem29_hi
+    cv2.imwrite(str(p29_png), c29)
+    cases.append({
+        "id": "F29_auth_horiz_sem_and_buttons",
+        "category": "Authentic (Horiz SEM Zoom + UI Buttons)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p29_png),
+    })
+
+    # F30: Authentic 3 independent overexposed/bleached light-film Bio-Rad WB strips
+    p30_png = tdir / "F30_auth_bleached_wb_stack.png"
+    def _bleached_wb(seed: int) -> np.ndarray:
+        rng = np.random.default_rng(seed)
+        arr = np.full((42, 340), 238.0, dtype=np.float32) + rng.normal(0, 1.1, (42, 340)).astype(np.float32)
+        yy, xx = np.mgrid[0:42, 0:340].astype(np.float32)
+        for lane in range(5):
+            cx = 36 + lane * 66 + float(rng.uniform(-3, 3))
+            cy = 21 + float(rng.uniform(-2, 2))
+            amp = float(rng.uniform(85, 145))
+            arr -= amp * np.exp(-(((xx - cx) ** 2) / (2 * 13.0 ** 2) + ((yy - cy) ** 2) / (2 * 5.0 ** 2)))
+        return cv2.cvtColor(np.clip(arr, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+    c30 = np.full((210, 420, 3), 255, dtype=np.uint8)
+    c30[16:58, 35:375] = _bleached_wb(330)
+    c30[80:122, 35:375] = _bleached_wb(331)
+    c30[144:186, 35:375] = _bleached_wb(332)
+    cv2.imwrite(str(p30_png), c30)
+    cases.append({
+        "id": "F30_auth_bleached_wb_stack",
+        "category": "Authentic (Bleached Clean Bio-Rad WBs)",
+        "expected_anomaly": False,
+        "doc": extract_figures_from_file(p30_png),
+    })
+
     return cases
 
 
@@ -560,7 +646,7 @@ def main() -> int:
     elapsed = round(time.time() - t0, 2)
 
     report = {
-        "benchmark": "FigClone-Bench-26",
+        "benchmark": "FigClone-Bench-30",
         "total_cases": total,
         "exact_passed": passed,
         "accuracy": round(passed / total, 4),
@@ -573,7 +659,7 @@ def main() -> int:
     out_json = Path(__file__).resolve().parent / "benchmark_results.json"
     out_json.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"\n=== FigClone-Bench-26 ({elapsed:.2f}s) ===")
+    print(f"\n=== FigClone-Bench-30 ({elapsed:.2f}s) ===")
     for r in rows_out:
         mark = "PASS" if r["passed"] else "FAIL"
         print(

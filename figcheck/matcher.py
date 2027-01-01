@@ -25,6 +25,7 @@ from .extractor import (
     build_feature_mask,
     compute_region_photo_stats,
     is_digital_schematic_or_illustration,
+    is_periodic_ruler_or_bar_graphic,
 )
 
 
@@ -166,12 +167,19 @@ def _is_legitimate_fluoro_merge(
     if int(np.sum(valid_mask)) < 400:
         return False
 
-    pa = bgr_a[valid_mask].astype(np.float32)  # shape (N, 3) BGR
-    pb = bgr_b_warped[valid_mask].astype(np.float32)
+    pa_all = bgr_a[valid_mask].astype(np.float32)  # shape (N, 3) BGR
+    pb_all = bgr_b_warped[valid_mask].astype(np.float32)
 
-    # Fluorescence channels always leave at least one dark channel (min(B,G,R) median < 38), unlike brightfield H&E
-    if float(np.percentile(np.min(pa, axis=1), 50)) > 38.0 or float(np.percentile(np.min(pb, axis=1), 50)) > 38.0:
-        return False
+    # Exclude crisp achromatic white/gray overlay pixels (scale bars, labels & their JPEG halos)
+    ov_a = (np.min(pa_all, axis=1) >= 120.0) & ((np.max(pa_all, axis=1) - np.min(pa_all, axis=1)) <= 45.0)
+    ov_b = (np.min(pb_all, axis=1) >= 120.0) & ((np.max(pb_all, axis=1) - np.min(pb_all, axis=1)) <= 45.0)
+    keep = ~(ov_a | ov_b)
+    if int(np.sum(keep)) >= 350:
+        pa = pa_all[keep]
+        pb = pb_all[keep]
+    else:
+        pa = pa_all
+        pb = pb_all
 
     means_a = np.mean(pa, axis=0)
     means_b = np.mean(pb, axis=0)
@@ -183,28 +191,50 @@ def _is_legitimate_fluoro_merge(
         single_m: np.ndarray,
         single_s: np.ndarray,
         merge_p: np.ndarray,
+        merge_m: np.ndarray,
         merge_s: np.ndarray,
     ) -> bool:
+        # Single-channel fluorescence panel must leave at least one dark channel (allows dense 3-color RGB Merge!)
+        if float(np.percentile(np.min(single_p, axis=1), 50)) > 32.0:
+            return False
         tot = float(np.sum(single_m)) + 1e-6
         dom = int(np.argmax(single_m))
         # Single-channel panel: dominant channel accounts for >= 56% of intensity
         if single_m[dom] / tot < 0.56 or float(single_s[dom]) < 6.0:
             return False
-        # Merge panel MUST carry the SAME channel strongly correlated
+        # Merge panel MUST carry the SAME channel strongly correlated (and not merely weak bleed-through)
+        if float(merge_m[dom]) < 0.42 * float(single_m[dom]) and float(merge_s[dom]) < 0.42 * float(single_s[dom]):
+            return False
         same_ch_r = _safe_corr_1d(single_p[:, dom], merge_p[:, dom])
         if same_ch_r < 0.54:
             return False
         # AND Merge panel MUST contain a genuinely independent OTHER color channel
         # (protects Green->Cyan linear hue-shift frauds which have cross_r > 0.96, while allowing
-        #  co-localized black-background Phalloidin+DAPI merges with cross_r ~ 0.70-0.84)
+        #  co-localized Phalloidin+DAPI or dense 3-color RGB merges)
         for other in (0, 1, 2):
             if other == dom:
                 continue
-            if merge_s[other] >= 7.0 and merge_s[other] >= 2.1 * max(2.2, float(single_s[other])):
+            std_jump = merge_s[other] >= 7.0 and merge_s[other] >= 2.1 * max(2.2, float(single_s[other]))
+            mean_jump = float(merge_m[other]) >= float(single_m[other]) + 22.0 and float(merge_s[other]) >= 12.0
+            if std_jump or mean_jump:
                 cross_r = _safe_corr_1d(single_p[:, dom], merge_p[:, other])
-                if cross_r < 0.91:
+                if cross_r < 0.92:
                     return True
-            # Sparse-puncta merge (e.g. Live green + a few Dead red cells)
+            # Sparse-puncta merge (e.g. Live green + a few Dead red cells, or DAPI blue + sparse red/green dots)
+            if same_ch_r >= 0.62:
+                third = 3 - dom - other
+                exc_m = np.maximum(0.0, merge_p[:, other] - merge_p[:, third])
+                exc_s = np.maximum(0.0, single_p[:, other] - single_p[:, third])
+                p998_em = float(np.percentile(exc_m, 99.8))
+                p998_es = float(np.percentile(exc_s, 99.8))
+                if p998_em >= 35.0 and p998_em >= p998_es + 25.0:
+                    cross_r = _safe_corr_1d(single_p[:, dom], merge_p[:, other])
+                    if cross_r < 0.92:
+                        return True
+                if float(np.mean(exc_m >= 32.0)) >= 0.0012 and float(np.mean(exc_s >= 32.0)) <= 0.0004:
+                    cross_r = _safe_corr_1d(single_p[:, dom], merge_p[:, other])
+                    if cross_r < 0.92:
+                        return True
             if same_ch_r >= 0.80:
                 p995_m = float(np.percentile(merge_p[:, other], 99.5))
                 p50_m = float(np.percentile(merge_p[:, other], 50.0))
@@ -213,8 +243,8 @@ def _is_legitimate_fluoro_merge(
                     return True
         return False
 
-    return _check_single_vs_merge(pa, means_a, stds_a, pb, stds_b) or _check_single_vs_merge(
-        pb, means_b, stds_b, pa, stds_a
+    return _check_single_vs_merge(pa, means_a, stds_a, pb, means_b, stds_b) or _check_single_vs_merge(
+        pb, means_b, stds_b, pa, means_a, stds_a
     )
 
 
@@ -250,6 +280,8 @@ def _box_is_photographic(bgr: np.ndarray, box_xyxy: tuple[int, int, int, int]) -
     if st["midtone_frac"] < 0.12 and st["pure_black_frac"] < 0.40:
         return False
     if is_digital_schematic_or_illustration(crop, st):
+        return False
+    if is_periodic_ruler_or_bar_graphic(crop):
         return False
     return True
 
@@ -388,6 +420,10 @@ def _is_legitimate_zoom_inset(
             same_row = abs(cya - cyb) <= 0.28 * min_h
             # Standard top-overview / bottom-zoom vertical stack with steep magnification step (>= 1.67x)
             if same_col and area_frac <= 0.36:
+                return True
+            # Directly adjacent horizontal magnification step (e.g. SEM 2 um -> 1 um -> 500 nm row)
+            gap_x = max(0.0, max(ba_p[0] - (bb_p[0] + bb_p[2]), bb_p[0] - (ba_p[0] + ba_p[2])))
+            if same_row and gap_x <= 0.38 * min_w and (0.04 <= area_frac <= 0.34):
                 return True
             # Caption explicitly states dual scale bars / magnified inset + aligned grid neighbor
             cap = overview_f.panel.figure_caption or zoom_f.panel.figure_caption
@@ -570,6 +606,19 @@ def _verify_directional_match(
         return None
     if (span_bx * span_by) / max(1.0, float(wb * hb)) < 0.035:
         return None
+    # Robust inner-spread check (guards against 1 stray outlier stretching a flat edge-banner or dashed-line match)
+    p10_ax, p90_ax = np.percentile(pts_a_inl[:, 0], [10, 90])
+    p10_ay, p90_ay = np.percentile(pts_a_inl[:, 1], [10, 90])
+    p10_bx, p90_bx = np.percentile(pts_b_inl[:, 0], [10, 90])
+    p10_by, p90_by = np.percentile(pts_b_inl[:, 1], [10, 90])
+    if min(p90_ax - p10_ax, p90_ay - p10_ay, p90_bx - p10_bx, p90_by - p10_by) < 22.0:
+        return None
+    p15_ay, p85_ay = np.percentile(pts_a_inl[:, 1], [15, 85])
+    if (p90_ay - p10_ay) < 0.14 * ha and (p85_ay <= 0.24 * ha or p15_ay >= 0.76 * ha):
+        return None
+    p15_by, p85_by = np.percentile(pts_b_inl[:, 1], [15, 85])
+    if (p90_by - p10_by) < 0.14 * hb and (p85_by <= 0.24 * hb or p15_by >= 0.76 * hb):
+        return None
 
     # Post-warp pixel Normalized Cross-Correlation double check
     warp_ncc, overlap_box, valid_mask = _compute_warp_ncc(gray_a, gray_b_eff, h_mat, pts_a_inl)
@@ -612,21 +661,46 @@ def _verify_directional_match(
     transform_label, angle_deg, scale_ratio = _describe_transform(h_mat, is_flipped, gray_a.shape[:2], overlap_box)
 
     # Anti-FP Gate 1: Legitimate Single-Channel vs. Multi-Channel Merge OR Grayscale SEM/BF vs. Overlay
+    # Supports both equal-size (1.0x) and full-FOV rescaled thumbnail layouts (e.g. 1 large Merge + 2 half-scale channels)
     same_parent = (fa.panel.doc_id == fb.panel.doc_id) and (fa.panel.parent_figure == fb.panel.parent_figure)
-    if same_parent and (not is_flipped) and abs(angle_deg) < 5.0 and (0.90 <= scale_ratio <= 1.10):
-        warped_b_bgr = cv2.warpPerspective(
-            fb.work_bgr, h_orig_b_to_a, (wa, ha), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0)
-        )
-        sub_mask = np.zeros((ha, wa), dtype=bool)
-        sub_mask[box_a[1] : box_a[3], box_a[0] : box_a[2]] = valid_mask[box_a[1] : box_a[3], box_a[0] : box_a[2]]
-        if _is_legitimate_fluoro_merge(fa.work_bgr, warped_b_bgr, sub_mask):
-            if suppress_stats is not None:
-                suppress_stats["multimodal"] = suppress_stats.get("multimodal", 0) + 1
-            return None
-        if filter_smart_fp and _is_grayscale_vs_pseudocolor_overlay(fa, fb):
-            if suppress_stats is not None:
-                suppress_stats["multimodal"] = suppress_stats.get("multimodal", 0) + 1
-            return None
+    if same_parent and (not is_flipped) and abs(angle_deg) < 5.0 and (0.40 <= scale_ratio <= 2.50):
+        allow_merge_check = 0.90 <= scale_ratio <= 1.10
+        if not allow_merge_check:
+            # Verify full-FOV rescaled correspondence (not a partial crop-rescale zoom!)
+            try:
+                cb = np.array([[[0.0, 0.0]], [[float(wb), 0.0]], [[float(wb), float(hb)]], [[0.0, float(hb)]]], dtype=np.float64)
+                pb_on_a = cv2.perspectiveTransform(cb, h_orig_b_to_a).reshape(-1, 2)
+                ia_x0, ia_y0 = max(0.0, float(pb_on_a[:, 0].min())), max(0.0, float(pb_on_a[:, 1].min()))
+                ia_x1, ia_y1 = min(float(wa), float(pb_on_a[:, 0].max())), min(float(ha), float(pb_on_a[:, 1].max()))
+                cov_a = (max(0.0, ia_x1 - ia_x0) * max(0.0, ia_y1 - ia_y0)) / max(1.0, float(wa * ha))
+
+                h_inv = np.linalg.inv(h_orig_b_to_a)
+                ca = np.array([[[0.0, 0.0]], [[float(wa), 0.0]], [[float(wa), float(ha)]], [[0.0, float(ha)]]], dtype=np.float64)
+                pa_on_b = cv2.perspectiveTransform(ca, h_inv).reshape(-1, 2)
+                ib_x0, ib_y0 = max(0.0, float(pa_on_b[:, 0].min())), max(0.0, float(pa_on_b[:, 1].min()))
+                ib_x1, ib_y1 = min(float(wb), float(pa_on_b[:, 0].max())), min(float(hb), float(pa_on_b[:, 1].max()))
+                cov_b = (max(0.0, ib_x1 - ib_x0) * max(0.0, ib_y1 - ib_y0)) / max(1.0, float(wb * hb))
+
+                req_a = 0.36 if max(wa / max(1.0, float(ha)), ha / max(1.0, float(wa))) >= 1.70 else 0.62
+                req_b = 0.36 if max(wb / max(1.0, float(hb)), hb / max(1.0, float(wb))) >= 1.70 else 0.62
+                allow_merge_check = (cov_a >= req_a and cov_b >= 0.70) or (cov_b >= req_b and cov_a >= 0.70)
+            except Exception:
+                allow_merge_check = False
+
+        if allow_merge_check:
+            warped_b_bgr = cv2.warpPerspective(
+                fb.work_bgr, h_orig_b_to_a, (wa, ha), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0)
+            )
+            sub_mask = np.zeros((ha, wa), dtype=bool)
+            sub_mask[box_a[1] : box_a[3], box_a[0] : box_a[2]] = valid_mask[box_a[1] : box_a[3], box_a[0] : box_a[2]]
+            if _is_legitimate_fluoro_merge(fa.work_bgr, warped_b_bgr, sub_mask):
+                if suppress_stats is not None:
+                    suppress_stats["multimodal"] = suppress_stats.get("multimodal", 0) + 1
+                return None
+            if filter_smart_fp and _is_grayscale_vs_pseudocolor_overlay(fa, fb):
+                if suppress_stats is not None:
+                    suppress_stats["multimodal"] = suppress_stats.get("multimodal", 0) + 1
+                return None
 
     # Anti-FP Gate 2: Legitimate Overview <-> Magnified Zoom-In Inset pair
     if filter_smart_fp and _is_legitimate_zoom_inset(fa, fb, h_orig_b_to_a, angle_deg, is_flipped):
@@ -764,15 +838,21 @@ def match_panel_pair(
 
 
 def _is_dark_fluoro_panel(img_bgr: np.ndarray) -> tuple[bool, int]:
-    """Return (is_dark_fluorescence, dominant_bgr_channel_idx)."""
+    """Return (is_dark_fluorescence, dominant_bgr_channel_idx), supporting confluent cell monolayers."""
     b, g, r = img_bgr[:, :, 0], img_bgr[:, :, 1], img_bgr[:, :, 2]
     max_ch = np.maximum(np.maximum(b, g), r)
     min_ch = np.minimum(np.minimum(b, g), r)
     bg_dark = float(np.percentile(max_ch, 40)) < 48.0
     chroma = float(np.mean(max_ch.astype(np.float32) - min_ch.astype(np.float32)))
-    if not (bg_dark and chroma > 8.0):
+    confluent_fluoro = float(np.percentile(min_ch, 50)) <= 22.0 and chroma >= 18.0
+    if not ((bg_dark and chroma > 8.0) or confluent_fluoro):
         return False, -1
-    means = [float(np.mean(b)), float(np.mean(g)), float(np.mean(r))]
+    ov = (min_ch >= 205) & ((max_ch.astype(np.int16) - min_ch.astype(np.int16)) <= 35)
+    keep = ~ov
+    if int(np.sum(keep)) >= 100:
+        means = [float(np.mean(b[keep])), float(np.mean(g[keep])), float(np.mean(r[keep]))]
+    else:
+        means = [float(np.mean(b)), float(np.mean(g)), float(np.mean(r))]
     return True, int(np.argmax(means))
 
 
@@ -802,8 +882,9 @@ def filter_multimodal_grid_pairs(
         sat_cache[idx] = float(np.mean(cv2.cvtColor(f.work_bgr, cv2.COLOR_BGR2HSV)[:, :, 1]))
         fluoro_cache[idx] = _is_dark_fluoro_panel(f.work_bgr)
 
-    # Pre-index upright same-column vertical matches per parent for M2 multi-column detection
+    # Pre-index upright same-column vertical & same-row horizontal matches per parent for M2 detection
     vertical_pairs_by_parent: dict[tuple[str, str], list[tuple[int, int]]] = {}
+    horizontal_pairs_by_parent: dict[tuple[str, str], list[tuple[int, int]]] = {}
     for ia, ib, m in raw_pairs:
         pa, pb = feats[ia].panel, feats[ib].panel
         if (
@@ -816,8 +897,11 @@ def filter_multimodal_grid_pairs(
             ba, bb = pa.bbox_in_parent, pb.bbox_in_parent
             if ba[2] > 0 and bb[2] > 0:
                 cxa, cxb = ba[0] + ba[2] * 0.5, bb[0] + bb[2] * 0.5
+                cya, cyb = ba[1] + ba[3] * 0.5, bb[1] + bb[3] * 0.5
                 if abs(cxa - cxb) <= 0.22 * min(ba[2], bb[2]):
                     vertical_pairs_by_parent.setdefault((pa.doc_id, pa.parent_figure), []).append((ia, ib))
+                if abs(cya - cyb) <= 0.22 * min(ba[3], bb[3]):
+                    horizontal_pairs_by_parent.setdefault((pa.doc_id, pa.parent_figure), []).append((ia, ib))
 
     kept: list[tuple[int, int, dict[str, Any]]] = []
     suppressed = 0
@@ -877,7 +961,7 @@ def filter_multimodal_grid_pairs(
             suppressed += 1
             continue
 
-        # --- Rule M2: Dark-Fluorescence Multi-Channel Column Stack (Live/Dead=0/Merge, DAPI/Target=0/Merge) ---
+        # --- Rule M2: Dark-Fluorescence Multi-Channel Grid (Vertical Column OR Horizontal Row) ---
         fl_a, dom_a = fluoro_cache[ia]
         fl_b, dom_b = fluoro_cache[ib]
         ba, bb = pa.bbox_in_parent, pb.bbox_in_parent
@@ -887,64 +971,124 @@ def filter_multimodal_grid_pairs(
             cxb, cyb = bb[0] + bb[2] * 0.5, bb[1] + bb[3] * 0.5
             min_w = float(min(ba[2], bb[2]))
             min_h = float(min(ba[3], bb[3]))
-            if abs(cxa - cxb) <= 0.22 * min_w:
-                y_top, y_bot = (cya, cyb) if cya <= cyb else (cyb, cya)
-                # (a) Check sibling columns in the same two rows for verified Single-vs-Merge
-                row_top_sibs = []
-                row_bot_sibs = []
+
+            def _check_m2_oriented(vertical: bool) -> bool:
+                # Primary axis = aligned coordinate (X for vertical stack, Y for horizontal row)
+                # Secondary axis = separated coordinate (Y for vertical stack, X for horizontal row)
+                p_a, p_b = (cxa, cxb) if vertical else (cya, cyb)
+                s_a, s_b = (cya, cyb) if vertical else (cxa, cxb)
+                min_p, min_s = (min_w, min_h) if vertical else (min_h, min_w)
+                if abs(p_a - p_b) > 0.22 * min_p:
+                    return False
+
+                s_lo, s_hi = (s_a, s_b) if s_a <= s_b else (s_b, s_a)
+                # (a) Check sibling lines in the same two secondary positions for verified Single-vs-Merge
+                sib_lo: list[int] = []
+                sib_hi: list[int] = []
                 for s_idx in siblings:
                     if s_idx in (ia, ib):
                         continue
                     bs = feats[s_idx].panel.bbox_in_parent
                     if bs[2] <= 0:
                         continue
-                    cys = bs[1] + bs[3] * 0.5
-                    if abs(cys - y_top) <= 0.25 * min_h:
-                        row_top_sibs.append(s_idx)
-                    elif abs(cys - y_bot) <= 0.25 * min_h:
-                        row_bot_sibs.append(s_idx)
+                    cs = (bs[1] + bs[3] * 0.5) if vertical else (bs[0] + bs[2] * 0.5)
+                    if abs(cs - s_lo) <= 0.25 * min_s:
+                        sib_lo.append(s_idx)
+                    elif abs(cs - s_hi) <= 0.25 * min_s:
+                        sib_hi.append(s_idx)
 
-                for st_i in row_top_sibs:
-                    bt = feats[st_i].panel.bbox_in_parent
-                    cxt = bt[0] + bt[2] * 0.5
-                    for sb_i in row_bot_sibs:
-                        bb_s = feats[sb_i].panel.bbox_in_parent
-                        cxb_s = bb_s[0] + bb_s[2] * 0.5
-                        if abs(cxt - cxb_s) <= 0.22 * min_w:
-                            ft_im = feats[st_i].work_bgr
-                            fb_im = cv2.resize(
-                                feats[sb_i].work_bgr, (ft_im.shape[1], ft_im.shape[0]), interpolation=cv2.INTER_AREA
+                for lo_i in sib_lo:
+                    blo = feats[lo_i].panel.bbox_in_parent
+                    plo = (blo[0] + blo[2] * 0.5) if vertical else (blo[1] + blo[3] * 0.5)
+                    for hi_i in sib_hi:
+                        bhi = feats[hi_i].panel.bbox_in_parent
+                        phi = (bhi[0] + bhi[2] * 0.5) if vertical else (bhi[1] + bhi[3] * 0.5)
+                        if abs(plo - phi) <= 0.22 * min_p:
+                            flo_im = feats[lo_i].work_bgr
+                            fhi_im = cv2.resize(
+                                feats[hi_i].work_bgr, (flo_im.shape[1], flo_im.shape[0]), interpolation=cv2.INTER_AREA
                             )
-                            if _is_legitimate_fluoro_merge(ft_im, fb_im, np.ones(ft_im.shape[:2], dtype=bool)):
-                                is_fluoro_grid_exempt = True
-                                break
-                    if is_fluoro_grid_exempt:
-                        break
+                            if _is_legitimate_fluoro_merge(flo_im, fhi_im, np.ones(flo_im.shape[:2], dtype=bool)):
+                                return True
 
-                # (b) Or >= 2 distinct columns in the same two rows ALL match vertically 1-to-1
-                #     (e.g. Live vs Merge when Dead row is 100% black across all biocompatible groups!)
-                if not is_fluoro_grid_exempt:
-                    matched_cols: list[float] = []
-                    for va, vb in vertical_pairs_by_parent.get(pkey, []):
-                        bva, bvb = feats[va].panel.bbox_in_parent, feats[vb].panel.bbox_in_parent
-                        vy1 = min(bva[1] + bva[3] * 0.5, bvb[1] + bvb[3] * 0.5)
-                        vy2 = max(bva[1] + bva[3] * 0.5, bvb[1] + bvb[3] * 0.5)
-                        if abs(vy1 - y_top) <= 0.25 * min_h and abs(vy2 - y_bot) <= 0.25 * min_h:
-                            vcx = bva[0] + bva[2] * 0.5
-                            if all(abs(vcx - prev_x) > 0.45 * min_w for prev_x in matched_cols):
-                                matched_cols.append(vcx)
-                    if len(matched_cols) >= 2:
-                        # Confirm gap/stack represents multi-channel fluorescence (either >= 1.5*h gap for empty Dead row,
-                        # or >= 3 stacked dark-fluoro rows in that column)
-                        col_dark_rows = sum(
-                            1
-                            for s_idx in siblings
-                            if fluoro_cache[s_idx][0]
-                            and feats[s_idx].panel.bbox_in_parent[2] > 0
-                            and abs((feats[s_idx].panel.bbox_in_parent[0] + feats[s_idx].panel.bbox_in_parent[2] * 0.5) - cxa) <= 0.22 * min_w
+                # (b) Or >= 2 distinct sibling lines in the same two secondary slots ALL match 1-to-1
+                pair_pool = vertical_pairs_by_parent.get(pkey, []) if vertical else horizontal_pairs_by_parent.get(pkey, [])
+                matched_lines: list[float] = []
+                for va, vb in pair_pool:
+                    bva, bvb = feats[va].panel.bbox_in_parent, feats[vb].panel.bbox_in_parent
+                    sv1 = min((bva[1] + bva[3] * 0.5) if vertical else (bva[0] + bva[2] * 0.5),
+                              (bvb[1] + bvb[3] * 0.5) if vertical else (bvb[0] + bvb[2] * 0.5))
+                    sv2 = max((bva[1] + bva[3] * 0.5) if vertical else (bva[0] + bva[2] * 0.5),
+                              (bvb[1] + bvb[3] * 0.5) if vertical else (bvb[0] + bvb[2] * 0.5))
+                    if abs(sv1 - s_lo) <= 0.25 * min_s and abs(sv2 - s_hi) <= 0.25 * min_s:
+                        vp = (bva[0] + bva[2] * 0.5) if vertical else (bva[1] + bva[3] * 0.5)
+                        if all(abs(vp - prev_p) > 0.45 * min_p for prev_p in matched_lines):
+                            matched_lines.append(vp)
+                if len(matched_lines) >= 2:
+                    line_dark_count = sum(
+                        1
+                        for s_idx in siblings
+                        if fluoro_cache[s_idx][0]
+                        and feats[s_idx].panel.bbox_in_parent[2] > 0
+                        and abs(
+                            (
+                                (feats[s_idx].panel.bbox_in_parent[0] + feats[s_idx].panel.bbox_in_parent[2] * 0.5)
+                                if vertical
+                                else (feats[s_idx].panel.bbox_in_parent[1] + feats[s_idx].panel.bbox_in_parent[3] * 0.5)
+                            )
+                            - p_a
                         )
-                        if (y_bot - y_top) >= 1.55 * min_h or col_dark_rows >= 3:
-                            is_fluoro_grid_exempt = True
+                        <= 0.22 * min_p
+                    )
+                    if (s_hi - s_lo) >= 1.25 * min_s or line_dark_count >= 3:
+                        return True
+                return False
+
+            if _check_m2_oriented(vertical=True) or _check_m2_oriented(vertical=False):
+                is_fluoro_grid_exempt = True
+
+        # --- Rule M3: Verified Split-Channel + Merge Triad (Co-Localized Nuclear Markers e.g. Olig2/DAPI + Merge) ---
+        if (not is_fluoro_grid_exempt) and fl_a and fl_b and dom_a != dom_b and ba[2] > 0 and bb[2] > 0:
+            cxa, cya = ba[0] + ba[2] * 0.5, ba[1] + ba[3] * 0.5
+            cxb, cyb = bb[0] + bb[2] * 0.5, bb[1] + bb[3] * 0.5
+            min_w = float(min(ba[2], bb[2]))
+            min_h = float(min(ba[3], bb[3]))
+            aligned_col = abs(cxa - cxb) <= 0.22 * min_w
+            aligned_row = abs(cya - cyb) <= 0.22 * min_h
+            if aligned_col or aligned_row:
+                fa_im = fa.work_bgr
+                fb_im = cv2.resize(fb.work_bgr, (fa_im.shape[1], fa_im.shape[0]), interpolation=cv2.INTER_AREA)
+                full_m = np.ones(fa_im.shape[:2], dtype=bool)
+                for s_idx in siblings:
+                    if s_idx in (ia, ib):
+                        continue
+                    bs = feats[s_idx].panel.bbox_in_parent
+                    if bs[2] <= 0:
+                        continue
+                    cxs, cys = bs[0] + bs[2] * 0.5, bs[1] + bs[3] * 0.5
+                    in_same_line = (aligned_col and abs(cxs - cxa) <= 0.22 * min_w) or (
+                        aligned_row and abs(cys - cya) <= 0.22 * min_h
+                    )
+                    if not in_same_line:
+                        continue
+                    fm_im = cv2.resize(feats[s_idx].work_bgr, (fa_im.shape[1], fa_im.shape[0]), interpolation=cv2.INTER_AREA)
+                    # Companion M must be a genuine composite carrying BOTH channels dom_a and dom_b
+                    if _is_legitimate_fluoro_merge(fa_im, fm_im, full_m) and _is_legitimate_fluoro_merge(fb_im, fm_im, full_m):
+                        is_fluoro_grid_exempt = True
+                        break
+                    # Also accept when M has strong signal in both dom_a & dom_b (handles slight 2-5px split offset)
+                    pm_all = fm_im.reshape(-1, 3).astype(np.float32)
+                    ov_m = (np.min(pm_all, axis=1) >= 120.0) & ((np.max(pm_all, axis=1) - np.min(pm_all, axis=1)) <= 45.0)
+                    pm_c = pm_all[~ov_m] if int(np.sum(~ov_m)) >= 300 else pm_all
+                    if (
+                        float(np.std(pm_c[:, dom_a])) >= 14.0
+                        and float(np.std(pm_c[:, dom_b])) >= 14.0
+                        and float(np.mean(pm_c[:, dom_a])) >= 6.0
+                        and float(np.mean(pm_c[:, dom_b])) >= 6.0
+                        and float(np.percentile(np.min(pm_c, axis=1), 50)) <= 36.0
+                    ):
+                        is_fluoro_grid_exempt = True
+                        break
 
         if is_fluoro_grid_exempt:
             suppressed += 1

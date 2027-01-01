@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FigCloneChecker v1.3.0 — Modern Windows 11 Fluent Desktop Application
+FigCloneChecker v1.4.0 — Modern Windows 11 Fluent Desktop Application
 Powered by React + Vite + Tailwind CSS inside a frameless pywebview window,
 backed by pure-CPU OpenCV RootSIFT + MAGSAC++ + WB/RT-PCR Strip NCC + WB Forensics + PDF Vector Spectra engines.
 

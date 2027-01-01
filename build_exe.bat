@@ -19,5 +19,5 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo Done! Output: dist\FigCloneChecker-v1.3.0-win64.exe
+echo Done! Output: dist\FigCloneChecker-v1.4.0-win64.exe
 pause

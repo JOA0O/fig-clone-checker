@@ -55,17 +55,17 @@ export const MethodsPage: React.FC<{ lang: Lang }> = ({ lang }) => {
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[#0F2942] dark:text-sky-400" />
-              {lang === 'zh' ? '六大纯 CPU 取证引擎与抗误报机制（v1.3.0）' : 'Six Pure-CPU Forensic Engines & Anti-FP Guards (v1.3.0)'}
+              {lang === 'zh' ? '六大纯 CPU 取证引擎与抗误报机制（v1.4.0）' : 'Six Pure-CPU Forensic Engines & Anti-FP Guards (v1.4.0)'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {lang === 'zh'
-                ? '参照 rsiil 合成基准方法构建 FigClone-Bench-26（11 组高难阴性对照 + 15 组典型造假，含放大选框、渐变示意图/GA、SEM+EDS 与粗框 WB 防误报校验），100% 离线实测 26/26（正常图误报率 0.0%）。'
-                : 'Validated on FigClone-Bench-26 (11 authentic controls + 15 forgery modes including zoom callout insets, pastel schematics/GA, SEM+EDS & thick-framed WBs): 26/26 (100.0% accuracy, 0.0% authentic FPR).'}
+                ? '参照 rsiil 合成基准方法构建 FigClone-Bench-30（15 组高难阴性对照 + 15 组典型造假，含放大选框、渐变示意图/GA、SEM+EDS、高密三色荧光、标尺/文字横幅与漂白 WB 防误报校验），100% 离线实测 30/30（正常图误报率 0.0%）。'
+                : 'Validated on FigClone-Bench-30 (15 authentic controls + 15 forgery modes including zoom insets, pastel schematics/GA, SEM+EDS, confluent RGB triads, rulers/banners & bleached WBs): 30/30 (100.0% accuracy, 0.0% authentic FPR).'}
             </p>
           </div>
           <span className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Bench-26: 100% (0% FPR)
+            Bench-30: 100% (0% FPR)
           </span>
         </div>
 

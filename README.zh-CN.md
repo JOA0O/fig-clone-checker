@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JOA0O/fig-clone-checker/releases"><img src="https://img.shields.io/badge/release-v1.3.0-0F2942?style=flat-square" alt="Release v1.3.0" /></a>
+  <a href="https://github.com/JOA0O/fig-clone-checker/releases"><img src="https://img.shields.io/badge/release-v1.4.0-0F2942?style=flat-square" alt="Release v1.4.0" /></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square" alt="Python 3.10+" />
-  <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/Bench--26_准确率-100%25_(26%2F26)-2E7D32?style=flat-square" alt="Benchmark 100%" /></a>
+  <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/Bench--30_准确率-100%25_(30%2F30)-2E7D32?style=flat-square" alt="Benchmark 100%" /></a>
   <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/正常图误报率-0.0%25-059669?style=flat-square" alt="FPR 0%" /></a>
   <img src="https://img.shields.io/badge/运行环境-纯_CPU_离线-475569?style=flat-square" alt="Pure CPU Offline" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.1-475569?style=flat-square" alt="License: MITNC-1.1" /></a>
@@ -34,7 +34,13 @@
 
 ---
 
-## `v1.3.0` 核心升级亮点（真实期刊防误报深度加固）
+## `v1.4.0` 核心升级亮点（真实期刊校样大样本实战迭代）
+
+- **高密三色荧光、共定位三联体与 0 px 紧贴条带自动拆分**：升级荧光检测与单通道-Merge 豁免逻辑，剥离白色比例尺/角标环晕，原生支持高汇合度细胞单层、三通道 RGB Merge、稀疏阳性点 Merge（如 `Live + 少量 Dead`、`DAPI + 稀疏红/绿点`）及半尺幅单通道缩略图（`0.40×–2.50×`）；新增 **M3 三联体核验规则**（同排/同列存在真 Merge 伴图时自动豁免共定位核蛋白如 `Olig2 ↔ DAPI`），并将 **M2 网格豁免** 扩展至横向与纵向对称；复合图拆分深度提至 `5` 层并新增 `0 px` 紧贴多通道荧光条自动切分。
+- **暗底居中白字标题栏、台式毫米标尺与渐变按钮拦截**：自动屏蔽暗底荧光图顶部/底部 20% 居中的白色/黄色文字标题条并引入 `p90–p10` 稳健离散度门控（杜绝单噪点拉大匹配框）；新增周期性毫米标尺拦截（`is_periodic_ruler_or_bar_graphic`）、紧裁剪竖向柱状图与低饱和矢量卡通识别（`S3`），并在 WB 条带校验中通过锐利文字墨迹比率拦截银灰渐变 `"Merge"` 按钮条。
+- **横向相邻 SEM 放大与超洁净漂白 WB 膜背景门控**：将 `_is_legitimate_zoom_inset` 扩展至同行紧邻倍率递增（如 SEM `2 μm → 1 μm → 500 nm`）；为过曝/无噪点漂白 Bio-Rad 浅底 WB 条带加入横向梯度（`Sobel_x`）与上下膜背景门控，在不降低真实撤稿造假论文召回率（**17/20**）的前提下，将真实期刊校样告警量压降超 **60%**。
+
+### 此前核心升级（`v1.3.0`）
 
 - **高低倍局部放大选框智能豁免（Zoom-In Inset Guard）**：自动检测低倍全景图投影区域周边是否绘有**实线/虚线 ROI 放大选框**（黑/白/彩色框线），并结合同父图同列上下倍率堆叠与双比例尺图注语义，精准豁免合法的组织学/电镜局部放大子图（如 `1 mm → 500 μm`），同时对无选框的裁剪缩放造假（`F11`）保持 100% 检出。
 - **首页图文摘要（GA）与柔和渐变底色机理示意图双重屏蔽**：结合 PDF 首页 `Abstract` 旁版面/图注语义分析与纯像素零噪点（`3×3` 中值残差 + 二阶拉普拉斯光滑度）分类器，精准识别 BioRender/Illustrator/PPT 绘制的柔和彩色渐变机理图与白底矢量剪贴画图标，彻底消除示意图元素图内 Copy-Move 与首页 GA 隔页重放误报（并内置实拍组织纹理兜底，绝不跳过标有 `"Schematic representation"` 的真实切片照片）。
@@ -63,21 +69,21 @@
 
 ---
 
-## 基准实测（`FigClone-Bench-26`）
+## 基准实测（`FigClone-Bench-30`）
 
-运行 `python benchmarks/run_benchmark.py`（100% 离线，纯 CPU 约 `1.91 秒` 跑完 26 组场景，详见 **[基准测试报告 (docs/BENCHMARK.md)](docs/BENCHMARK.md)**）：
+运行 `python benchmarks/run_benchmark.py`（100% 离线，纯 CPU 约 `2.15 秒` 跑完 30 组场景，详见 **[基准测试报告 (docs/BENCHMARK.md)](docs/BENCHMARK.md)**）：
 
-- **离线单元测试 (`tests/test_core.py`)**：**8 / 8 全部通过**（约 `1.2 s`）
-- **Bench-26 精准准确率**：**26 / 26 (100.0%)**（`1.91 s`）
+- **离线单元测试 (`tests/test_core.py`)**：**9 / 9 全部通过**（约 `1.3 s`）
+- **Bench-30 精准准确率**：**30 / 30 (100.0%)**（`2.15 s`）
 - **造假查全率 / 精确率**：**100.0% / 100.0%**（15 / 15 全部检出）
-- **真实阴性对照误报率 (FPR)**：**0.0% (0 / 11)**（含带相同 `100 μm` 比例尺的 4 图对照、荧光图、干净 WB、复合 PDF、4 条独立 XRD 矢量谱图、相似细胞纹理、3 条独立窄 WB、带黑框高低倍放大子图、柔和渐变机理示意图、首页 GA 隔页重放及 SEM+EDS/粗框 WB 组合）
+- **真实阴性对照误报率 (FPR)**：**0.0% (0 / 15)**（覆盖带相同 `100 μm` 比例尺的 4 图对照、荧光图、干净 WB、复合 PDF、4 条独立 XRD 矢量谱图、相似细胞纹理、3 条独立窄 WB、带黑框高低倍放大子图、柔和渐变机理示意图、首页 GA 隔页重放、SEM+EDS/粗框 WB、高密三通道 RGB 荧光三联体 + 0 px 紧贴条、暗底居中标题栏 + 毫米标尺、横向 SEM 放大 + 渐变按钮及漂白 Bio-Rad WB）
 
 ---
 
 ## 快速上手
 
 ### 方式一：双击免安装 Windows EXE（零显卡 / 零 Python 环境）
-1. 从 **[GitHub Releases](https://github.com/JOA0O/fig-clone-checker/releases)** 下载 `FigCloneChecker-v1.3.0-win64.exe`（约 98 MB，100% 离线，冷启动约 2 秒）。
+1. 从 **[GitHub Releases](https://github.com/JOA0O/fig-clone-checker/releases)** 下载 `FigCloneChecker-v1.4.0-win64.exe`（约 98 MB，100% 离线，冷启动约 2 秒）。
 2. 双击启动 Win11 Fluent 桌面软件：拖入 PDF / Word / 图片夹或多篇论文目录，点击开始核查（内置 4 类取证演示沙箱，一键体验红框连线图、三行 WB 铁证图、**几何校正透明度叠合滑块 / 卷帘对比**与 **6 路 WB 实时照妖镜**），并同步导出 Excel + Word 报告。
 
 ### 方式二：Python 源码 / 命令行批量扫描
