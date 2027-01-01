@@ -84,6 +84,7 @@ def _ensure_safe_stdio() -> Path:
 
 APP_LOG_PATH = _ensure_safe_stdio()
 
+from desktop_state import DesktopState
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 from werkzeug.serving import make_server
 
@@ -157,44 +158,18 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 }
 
 
-def load_settings() -> dict[str, Any]:
-    data = dict(DEFAULT_SETTINGS)
-    if CONFIG_PATH.exists():
-        try:
-            loaded = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                data.update({k: loaded[k] for k in DEFAULT_SETTINGS if k in loaded})
-        except Exception:
-            pass
-    return data
+_store = DesktopState(CONFIG_PATH, HISTORY_PATH, DEFAULT_SETTINGS)
+load_settings = _store.load_settings
+load_history = _store.load_history
+
+
+def _normalize_settings(cur: dict[str, Any]) -> None:
+    if cur.get("sensitivity") not in ("relaxed", "standard", "strict"):
+        cur["sensitivity"] = "standard"
 
 
 def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
-    cur = load_settings()
-    for k in DEFAULT_SETTINGS:
-        if k in payload:
-            cur[k] = payload[k]
-    if cur.get("sensitivity") not in ("relaxed", "standard", "strict"):
-        cur["sensitivity"] = "standard"
-    CONFIG_PATH.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
-    return cur
-
-
-def load_history() -> list[dict[str, Any]]:
-    if HISTORY_PATH.exists():
-        try:
-            items = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
-            if isinstance(items, list):
-                return items[:50]
-        except Exception:
-            pass
-    return []
-
-
-def append_history(entry: dict[str, Any]) -> None:
-    items = load_history()
-    items.insert(0, entry)
-    HISTORY_PATH.write_text(json.dumps(items[:50], ensure_ascii=False, indent=2), encoding="utf-8")
+    return _store.save_settings(payload, _normalize_settings)
 
 
 def _synth_demo_texture(seed: int, size: tuple[int, int] = (320, 320)) -> np.ndarray:
@@ -518,18 +493,21 @@ def create_app(state: BackendState) -> Flask:
                 }
                 result["outputs"] = outputs
                 sm = result["summary"]
-                append_history({
-                    "id": jid,
-                    "timestamp": sm["generated_at"],
-                    "input_name": target.name,
-                    "input_path": str(target),
-                    "total_docs": sm["total_docs"],
-                    "total_panels": sm["total_panels"],
-                    "total_vector_curves": sm["total_vector_curves"],
-                    "HIGH_CLONE": sm["HIGH_CLONE"],
-                    "SUSPICIOUS": sm["SUSPICIOUS"],
-                    "outputs": outputs,
-                })
+                try:
+                    _store.append_history({
+                        "id": jid,
+                        "timestamp": sm["generated_at"],
+                        "input_name": target.name,
+                        "input_path": str(target),
+                        "total_docs": sm["total_docs"],
+                        "total_panels": sm["total_panels"],
+                        "total_vector_curves": sm["total_vector_curves"],
+                        "HIGH_CLONE": sm["HIGH_CLONE"],
+                        "SUSPICIOUS": sm["SUSPICIOUS"],
+                        "outputs": outputs,
+                    })
+                except (OSError, ValueError, TypeError) as exc:
+                    state.log_job(jid, f"[Warning] Reports saved, but history was not updated: {exc}")
                 state.log_job(jid, f"Reports & visual proof plates saved to: {out_dir}")
                 state.finish_job(jid, result, outputs)
             except Exception as exc:
