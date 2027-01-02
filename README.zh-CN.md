@@ -19,7 +19,7 @@
   <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/Bench--30_准确率-100%25_(30%2F30)-2E7D32?style=flat-square" alt="Benchmark 100%" /></a>
   <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/正常图误报率-0.0%25-059669?style=flat-square" alt="FPR 0%" /></a>
   <img src="https://img.shields.io/badge/运行环境-纯_CPU_离线-475569?style=flat-square" alt="Pure CPU Offline" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.1-475569?style=flat-square" alt="License: MITNC-1.1" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0284C7?style=flat-square" alt="License: MIT" /></a>
 </p>
 
 ---
@@ -114,4 +114,4 @@ python benchmarks/run_benchmark.py
 
 ## 许可协议
 
-采用 **[MIT + No Capture License (MITNC-1.1)](LICENSE)** 协议发布 — Copyright © 2026 JOA0O.
+采用 **[MIT License](LICENSE)** 开源协议发布 — Copyright © 2026–2027 JOA0O.
